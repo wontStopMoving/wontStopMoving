@@ -10,7 +10,7 @@ export default function AboutPage() {
     { title: "Nationwide Reliability", desc: "We connect you with vetted, independent movers and pay your mover only after the job is done.", icon: Globe },
     { title: "Transparency First", desc: "No hidden fees, no surprises. Our AI-driven quoting system ensures you know exactly what to expect.", icon: Shield },
     { title: "Customer Centric", desc: "Every move is unique. We tailor our logistics to fit your specific timeline and requirements.", icon: Heart },
-    { title: "Professional Excellence", desc: "Our teams undergo rigorous training to handle everything from fine art to heavy industrial equipment.", icon: Award },
+    { title: "Informed Choices", desc: "Provider profiles show who passed a background check, who has proof of insurance on file, and customer reviews.", icon: Award },
   ];
 
   return (

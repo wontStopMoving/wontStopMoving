@@ -76,14 +76,14 @@ export default function HospitalityServicesPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">SERVICE <span className="text-accent">STANDARDS</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  The hospitality industry demands a "white-glove" standard at an industrial scale. Our teams coordinate with general contractors and interior designers to ensure every lamp, desk, and headboard is perfectly placed.
+                  The hospitality industry demands a "white-glove" standard at an industrial scale. Providers on our marketplace can coordinate with general contractors and interior designers to ensure every lamp, desk, and headboard is perfectly placed.
                 </p>
                 <div className="grid gap-4">
                   {[
                     "Asset inventory and barcode tracking for every unit",
                     "Customized reporting for multi-phase hospitality projects",
                     "Nationwide warehousing for deferred opening dates",
-                    "Discreet, uniformed professionals for active properties"
+                    "Discreet crews for active properties"
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 font-bold text-primary">
                       <CheckCircle2 className="h-5 w-5 text-accent" />

@@ -76,7 +76,7 @@ export default function GunSafeMovingPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">HEAVY-DUTY <span className="text-accent">PRECISION</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Safes ranging from 500 lbs to over 2,000 lbs require a specific logistical plan. Our teams analyze path weight-bearing capacity and utilize specialized equipment to distribute weight evenly.
+                  Safes ranging from 500 lbs to over 2,000 lbs require a specific logistical plan. Book a provider who lists safe moving, and confirm they will check floor load capacity and bring specialized equipment to distribute weight evenly.
                 </p>
                 <div className="grid gap-4">
                   {[

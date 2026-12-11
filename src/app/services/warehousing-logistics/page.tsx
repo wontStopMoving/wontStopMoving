@@ -43,7 +43,7 @@ export default function WarehousingLogisticsPage() {
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
               {[
                 { title: "Inventory Mgmt", desc: "Real-time barcode tracking and advanced reporting for all assets.", icon: ClipboardList },
-                { title: "Secure Storage", desc: "Storage arranged through vetted, climate-controlled partner facilities.", icon: Warehouse },
+                { title: "Secure Storage", desc: "Storage arranged through partner facilities. Ask about climate control when you book.", icon: Warehouse },
                 { title: "Last-Mile Delivery", desc: "Precision transit from storage directly to your customer.", icon: Truck },
                 { title: "Custom Packaging", desc: "Specialized kitting and distribution solutions for any scale.", icon: Boxes },
               ].map((feature, i) => (

@@ -26,7 +26,7 @@ export default function ExpressMovingPage() {
                 EXPRESS <span className="text-accent">MOVING</span>
               </h1>
               <p className="text-xl opacity-80 mb-10 leading-relaxed">
-                For when time is of the essence. Priority scheduling and dedicated transport for urgent relocation needs nationwide with guaranteed delivery dates.
+                For when time is of the essence. Priority scheduling and dedicated transport for urgent relocation needs, with delivery dates agreed in writing with your provider.
               </p>
               <Button asChild size="lg" className="bg-accent hover:bg-accent/90 rounded-full px-10 h-16 text-lg font-bold">
                 <Link href="/quote">Start Priority Quote</Link>
@@ -42,7 +42,7 @@ export default function ExpressMovingPage() {
           <div className="container mx-auto px-4">
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
               {[
-                { title: "Guaranteed Dates", desc: "Non-stop transit options with firm arrival windows.", icon: Clock },
+                { title: "Firm Dates", desc: "Non-stop transit options, with the arrival window agreed in writing before you book.", icon: Clock },
                 { title: "Priority Dispatch", desc: "Bypass the standard queue with our dedicated express fleet.", icon: Zap },
                 { title: "Status Updates", desc: "Follow your move's status in your customer dashboard.", icon: Navigation },
                 { title: "Last Minute", desc: "Emergency availability for same-day and next-day relocations.", icon: Truck },

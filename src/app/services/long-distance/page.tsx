@@ -19,8 +19,8 @@ import Link from 'next/link';
 export default function LongDistanceMovingPage() {
   const features = [
     {
-      title: "Nationwide Fleet",
-      desc: "Our national fleet is optimized for long-haul stability with air-ride suspension systems.",
+      title: "Long-Haul Ready",
+      desc: "Ask long-distance providers about air-ride suspension and how they secure loads for long hauls.",
       icon: Truck
     },
     {
@@ -29,13 +29,13 @@ export default function LongDistanceMovingPage() {
       icon: Navigation
     },
     {
-      title: "51-Region Support",
-      desc: "We have established logistics hubs in all 50 states and Puerto Rico, ensuring local support everywhere.",
+      title: "Nationwide Listings",
+      desc: "Find providers listed in all 50 states and Puerto Rico. Interstate moves need a mover with a USDOT number; look one up with Check a Mover.",
       icon: Globe
     },
     {
-      title: "Binding Estimates",
-      desc: "We provide Binding Not-to-Exceed quotes, ensuring your long-distance budget remains predictable.",
+      title: "Written Estimates",
+      desc: "See the price before you pay. Ask your provider for a written binding or not-to-exceed estimate for an interstate move.",
       icon: ShieldCheck
     }
   ];
@@ -106,13 +106,13 @@ export default function LongDistanceMovingPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">BEYOND <span className="text-accent">STATE LINES</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Long-distance moving is an evolution of your life. At Wont Stop Moving, we assign a dedicated Move Coordinator to every nationwide shipment. They serve as your single point of contact, managing the timeline, documentation, and regional handoffs.
+                  Long-distance moving is an evolution of your life. At Wont Stop Moving, our support team is your point of contact for the booking, payment and any concerns, while your provider handles the move itself.
                 </p>
                 <div className="grid gap-4">
                   {[
-                    "Guaranteed delivery windows for cross-country routes",
+                    "Delivery windows agreed in writing with your provider",
                     "Custom crating for high-value assets in transit",
-                    "Climate-controlled vaulted storage for delayed closings",
+                    "Storage options through partner facilities for delayed closings",
                     "Full coordination of vehicle transport services"
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 font-bold text-primary">

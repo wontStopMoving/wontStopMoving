@@ -40,7 +40,7 @@ export default function ServicesPage() {
       title: "Long Distance",
       desc: "Crossing state lines or moving across the country? Our nationwide network handles the logistics of your long-haul journey with precision.",
       icon: MapPin,
-      features: ["Dedicated moving coordinators", "Move status in your dashboard", "Full valuation protection"],
+      features: ["Compare provider profiles and prices", "Move status in your dashboard", "Payment released when the job is done"],
       href: "/services/long-distance"
     },
     {
@@ -124,7 +124,7 @@ export default function ServicesPage() {
       title: "Cleaning Services",
       desc: "Step into a fresh start. We provide deep move-in and move-out cleaning services, handling the scrubbing so you don't have to.",
       icon: Sparkles,
-      features: ["Deep kitchen & bath cleaning", "Security deposit guarantee", "Eco-friendly products"],
+      features: ["Deep kitchen & bath cleaning", "Move-out checklist cleaning", "Eco-friendly products"],
       href: "/services/cleaning-services"
     },
     {
@@ -136,14 +136,14 @@ export default function ServicesPage() {
     },
     {
       title: "Handyman & Assembly",
-      desc: "From assembling complex IKEA furniture to mounting TVs and hanging mirrors, our team ensures your new house feels like home on day one.",
+      desc: "From assembling complex IKEA furniture to mounting TVs and hanging mirrors, a local provider can help your new house feel like home on day one.",
       icon: Wrench,
       features: ["TV wall mounting", "Shelving installation", "Expert furniture assembly"],
       href: "/services/handyman-assembly"
     },
     {
       title: "Vaulted Storage",
-      desc: "Climate-controlled, secure storage in individual wooden vaults. Your belongings stay protected, clean, and safe for as long as you need.",
+      desc: "Storage in individual wooden vaults through partner facilities, for as long as you need. Ask about climate control when you book.",
       icon: Warehouse,
       features: ["24/7 security monitoring", "Climate & humidity control", "Inventory tracking"],
       href: "/services/vaulted-storage"
@@ -152,7 +152,7 @@ export default function ServicesPage() {
       title: "Express Moving",
       desc: "For when time is of the essence. Priority scheduling and dedicated transport for urgent relocation needs nationwide.",
       icon: Clock,
-      features: ["Guaranteed delivery dates", "Direct non-stop transit", "Last-minute availability"],
+      features: ["Delivery window agreed in writing", "Direct non-stop transit options", "Last-minute availability"],
       href: "/services/express-moving"
     }
   ];
@@ -232,12 +232,12 @@ export default function ServicesPage() {
                   <ShieldCheck className="h-10 w-10 sm:h-12 sm:w-12 text-white" />
                 </div>
                 <div className="space-y-4">
-                  <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">Your Assets, Protected</h2>
+                  <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">Know Your Coverage</h2>
                   <p className="text-sm sm:text-base text-white/70 leading-relaxed">
-                    We offer comprehensive valuation protection for every move. From standard liability to full-value replacement coverage, your peace of mind is our top priority. Our teams are fully licensed, bonded, and insured in all 51 service regions.
+                    Wont Stop Moving is a marketplace: the provider who does your move is responsible for the work and for any coverage. Provider profiles show who passed a background check and who has proof of insurance on file. Ask your provider about liability coverage and valuation options, and get them in writing before you book.
                   </p>
                   <Button asChild className="bg-white text-primary hover:bg-white/90 rounded-full px-8 font-bold w-full sm:w-auto uppercase tracking-wide text-xs h-12">
-                    <Link href="/services/protection-plans">Review Protection Plans</Link>
+                    <Link href="/services/protection-plans">How Coverage Works</Link>
                   </Button>
                 </div>
               </div>

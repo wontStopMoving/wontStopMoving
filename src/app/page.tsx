@@ -106,7 +106,7 @@ export default function Home() {
                 { title: "Long Distance", icon: MapPin, desc: "Nationwide service connecting all 50 states and Canada.", href: "/services/long-distance" },
                 { title: "Commercial", icon: Warehouse, desc: "Specialized office and business relocation solutions.", href: "/services/commercial" },
                 { title: "Packing Services", icon: Package, desc: "Professional packing with high-quality materials.", href: "/services/white-glove-packing" },
-                { title: "Secure Storage", icon: ShieldCheck, desc: "Climate-controlled facilities for long or short term.", href: "/services/vaulted-storage" },
+                { title: "Secure Storage", icon: ShieldCheck, desc: "Short- or long-term storage through partner facilities.", href: "/services/vaulted-storage" },
                 { title: "Express Delivery", icon: Clock, desc: "Time-sensitive moving for urgent requirements.", href: "/services/express-moving" }
               ].map((service, i) => (
                 <Card key={i} className="group hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 border-none overflow-hidden bg-white rounded-[2rem] shadow-sm">
@@ -142,7 +142,7 @@ export default function Home() {
                   From the bustling streets of New York to the scenic landscapes of Canada, our network is ready. We connect you with vetted local movers, backed by one consistent standard everywhere we operate.
                 </p>
                 <ul className="space-y-4 mb-10">
-                  {['50 US States + Canada', 'Uniformed, background-checked staff', 'Move status in your dashboard', 'Full valuation protection included'].map((item, i) => (
+                  {['50 US States + Canada', 'Profiles show who passed a background check', 'Move status in your dashboard', 'Provider is paid only after you confirm the job is done'].map((item, i) => (
                     <li key={i} className="flex items-center gap-3 font-medium text-primary">
                       <div className="bg-accent rounded-full p-1"><ChevronRight className="h-4 w-4 text-white" /></div>
                       {item}

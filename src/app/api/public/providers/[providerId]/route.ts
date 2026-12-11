@@ -15,7 +15,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ provide
   const notFound = () => NextResponse.json({ error: 'Provider not found.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   if (!isId(providerId)) return notFound();
   try {
-    const p = (await adminDb().doc(`providers/${providerId}`).get()).data();
+    const db = adminDb();
+    const [snap, compliance] = await Promise.all([db.doc(`providers/${providerId}`).get(), db.doc(`providerCompliance/${providerId}`).get()]);
+    const p = snap.data();
     if (!p || p.status !== 'approved') return notFound();
     return NextResponse.json({
       id: providerId,
@@ -27,6 +29,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ provide
       minimumHours: typeof p.minimumHours === 'number' ? p.minimumHours : null,
       hasServiceArea: Boolean(p.location) || (Array.isArray(p.serviceAreaCities) && p.serviceAreaCities.length > 0),
       insuranceUploaded: p.onboarding?.insuranceUploaded === true,
+      // Only a completed, clear screening earns the public badge; approval alone does not.
+      backgroundClear: compliance.data()?.backgroundStatus === 'clear',
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Provider lookup is temporarily unavailable.' }, { status: 503 });

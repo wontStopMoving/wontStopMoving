@@ -106,7 +106,7 @@ export default function MilitaryRelocationPage() {
             <Shield className="h-16 w-16 mx-auto" />
             <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">THANK YOU FOR YOUR SERVICE</h2>
             <p className="text-xl max-w-2xl mx-auto opacity-90">
-              We are proud to serve the men and women who serve our country. Our teams are ready across the country.
+              We are proud to serve the men and women who serve our country. Providers on our marketplace serve communities across the country.
             </p>
             <div className="flex justify-center">
               <Button asChild size="lg" className="bg-primary hover:bg-primary/90 text-white rounded-full px-12 h-16 text-xl font-bold shadow-2xl uppercase">

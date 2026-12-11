@@ -26,7 +26,7 @@ export default function HandymanAssemblyPage() {
                 HANDYMAN & <span className="text-accent">ASSEMBLY</span>
               </h1>
               <p className="text-xl opacity-80 mb-10 leading-relaxed">
-                From assembling complex furniture to mounting TVs and hanging mirrors, our team ensures your new house feels like home on day one.
+                From assembling complex furniture to mounting TVs and hanging mirrors, a local provider can help your new house feel like home on day one.
               </p>
               <Button asChild size="lg" className="bg-accent hover:bg-accent/90 rounded-full px-10 h-16 text-lg font-bold">
                 <Link href="/quote">Request Assembly</Link>
@@ -76,14 +76,14 @@ export default function HandymanAssemblyPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">SETTLED <span className="text-accent">ON DAY ONE</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Don't spend your first night in a sea of parts and instructions. Our handyman teams work alongside our movers to ensure your bed is assembled, your TV is mounted, and your home is fully functional before we leave.
+                  Don't spend your first night in a sea of parts and instructions. Add assembly to your booking so your bed is assembled, your TV is mounted, and your home is ready before the crew leaves.
                 </p>
                 <div className="grid gap-4">
                   {[
                     "Professional tools and mounting hardware included",
                     "Expertise in drywall, plaster, and masonry mounting",
                     "Cable management and wire concealment options",
-                    "Uniformed, insured, and vetted handyman crews"
+                    "Profiles show background checks and proof of insurance"
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 font-bold text-primary">
                       <CheckCircle2 className="h-5 w-5 text-accent" />

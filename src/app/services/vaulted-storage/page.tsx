@@ -26,7 +26,7 @@ export default function VaultedStoragePage() {
                 VAULTED <span className="text-accent">STORAGE</span>
               </h1>
               <p className="text-xl opacity-80 mb-10 leading-relaxed">
-                Climate-controlled, secure storage in individual wooden vaults. Your belongings stay protected, clean, and safe for as long as you need with our vetted storage partners.
+                Storage in individual wooden vaults through our storage partners, for as long as you need. Ask about climate control when you book.
               </p>
               <Button asChild size="lg" className="bg-accent hover:bg-accent/90 rounded-full px-10 h-16 text-lg font-bold">
                 <Link href="/quote">Start Storage Quote</Link>

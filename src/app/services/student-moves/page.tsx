@@ -82,7 +82,7 @@ export default function StudentMovesPage() {
                   {[
                     "Small load specialists for studio and dorm sizes",
                     "Flexible scheduling around finals and start dates",
-                    "Vetted, uniformed crews for student safety",
+                    "Profiles show who passed a background check",
                     "Move status updates for peace of mind"
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 font-bold text-primary">
