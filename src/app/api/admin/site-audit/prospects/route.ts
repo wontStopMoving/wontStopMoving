@@ -4,7 +4,7 @@ import { errorResponse, HttpError, requireRole } from '@/lib/server/auth';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { enrichmentFor } from '@/lib/server/registry-enrich';
 import { loadState } from '@/lib/server/registry-store';
-import { nameKey } from '@/lib/server/sos';
+import { matchedFormation, SOS_FREE_STATES, sosSearchUrl } from '@/lib/server/sos';
 import { docIdForAudit } from '@/lib/server/site-audit-store';
 
 const PAGE_SIZE = 20;
@@ -15,6 +15,7 @@ export interface RegistryProspect {
   city: string;
   fmcsaAdded: string;
   formed: string | null;
+  formationSource: string | null;
   website: string | null;
   audit: { score: number; auditedAt: string; outreachStatus: string | null } | null;
 }
@@ -24,6 +25,8 @@ export interface RegistryProspectPage {
   page: number;
   pages: number;
   total: number;
+  formationLookupAvailable: boolean;
+  stateRegistryUrl: string;
 }
 
 export async function GET(req: Request) {
@@ -46,11 +49,8 @@ export async function GET(req: Request) {
     const candidates = selected.map(mover => {
       const extra = enrichment.get(mover.dot);
       const website = extra?.site || mover.site;
-      const business = extra?.sos?.best;
-      const isSameBusiness = business?.state === mover.state &&
-        [mover.name, mover.dba].some(name => name && nameKey(name) === nameKey(business.name));
       return {
-        mover, website, formed: isSameBusiness ? business.formed || null : null,
+        mover, website, ...matchedFormation(mover, extra?.sos),
         dotId: docIdForAudit('', mover.dot),
         hostId: website ? docIdForAudit(website) : null,
       };
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
     const ids = new Set(candidates.flatMap(({ dotId, hostId }) => hostId ? [dotId, hostId] : [dotId]));
     const snapshots = ids.size ? await adminDb().getAll(...Array.from(ids, id => collection.doc(id))) : [];
     const audits = new Map(snapshots.map(snap => [snap.id, snap.data()]));
-    const rows: RegistryProspect[] = candidates.map(({ mover, website, formed, dotId, hostId }) => {
+    const rows: RegistryProspect[] = candidates.map(({ mover, website, formed, formationSource, dotId, hostId }) => {
       const hostAudit = hostId ? audits.get(hostId) : undefined;
       const reportedDot = typeof hostAudit?.usdot === 'string' ? hostAudit.usdot.match(/\bUSDOT\s*#?\s*(\d+)/i)?.[1] : undefined;
       const audit = audits.get(dotId) ?? (reportedDot === mover.dot ? hostAudit : undefined);
@@ -70,6 +70,7 @@ export async function GET(req: Request) {
         city: mover.city,
         fmcsaAdded: mover.added,
         formed,
+        formationSource,
         website: audit?.url || website || null,
         audit: audit ? {
           score: Number(audit.score ?? 0),
@@ -79,7 +80,7 @@ export async function GET(req: Request) {
       };
     });
 
-    return NextResponse.json({ rows, page, pages, total } satisfies RegistryProspectPage, {
+    return NextResponse.json({ rows, page, pages, total, formationLookupAvailable: SOS_FREE_STATES.includes(state), stateRegistryUrl: sosSearchUrl(state) } satisfies RegistryProspectPage, {
       headers: { 'Cache-Control': 'private, no-store' },
     });
   } catch (error) {

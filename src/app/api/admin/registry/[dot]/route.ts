@@ -4,7 +4,7 @@ import { findMover } from '@/lib/server/registry-query';
 import { classifyAndSave, enrichmentFor, sosFor } from '@/lib/server/registry-enrich';
 import { trackedByDot, trackMovers } from '@/lib/server/registry-track';
 import { jevConfigured, KINDS } from '@/lib/server/jev';
-import { sosSearchUrl } from '@/lib/server/sos';
+import { matchedFormation, SOS_FREE_STATES, sosSearchUrl } from '@/lib/server/sos';
 import { adoptWebsite, cachedWebPresence, findWebPresence } from '@/lib/server/web-presence';
 import { googleInfo, placesConfigured, placesUsage, PlacesBudgetError } from '@/lib/server/places';
 import { statsFor, statsReady } from '@/lib/server/social-stats';
@@ -53,7 +53,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ dot: str
     const e = enr.get(m.dot);
     return NextResponse.json({
       mover: { ...m, years: yearsInBusiness(m) }, kind: e?.kind || null, kindLabel: e?.kind ? KINDS[e.kind] : null, kindConfidence: e?.kindConfidence ?? null,
-      sos: e?.sos || null, sosSearchUrl: sosSearchUrl(m.state), insurance: ins, web, searchReady: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), braveReady: !!process.env.BRAVE_SEARCH_API_KEY, places: { ready: placesConfigured(), usage }, statsReady: statsReady(), socialStats: e?.socialStats || null, social: e?.socialStats ? (() => { const sum = combineStats(e.socialStats as never); return { summary: sum, score: socialScore(sum), activity: activityOf(sum) }; })() : null, strategy: e?.strategy || null, safety: e?.safety || null, competitorId: tracked.get(m.dot) || null, jev: jevConfigured(),
+      sos: e?.sos || null, sosLookupAvailable: SOS_FREE_STATES.includes(m.state), sosSearchUrl: sosSearchUrl(m.state), insurance: ins, web, searchReady: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), braveReady: !!process.env.BRAVE_SEARCH_API_KEY, places: { ready: placesConfigured(), usage }, statsReady: statsReady(), socialStats: e?.socialStats || null, social: e?.socialStats ? (() => { const sum = combineStats(e.socialStats as never); return { summary: sum, score: socialScore(sum), activity: activityOf(sum) }; })() : null, strategy: e?.strategy || null, safety: e?.safety || null, competitorId: tracked.get(m.dot) || null, jev: jevConfigured(),
       links: {
         safer: `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${m.dot}`,
         sms: `https://ai.fmcsa.dot.gov/SMS/Carrier/${m.dot}/CarrierRegistration.aspx`,
@@ -78,6 +78,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ dot: st
     if (body.action === 'sos') {
       try { return NextResponse.json(await sosFor(m, true)); }
       catch (error) { console.error('Registry lookup failed', m.dot, error); throw new HttpError(502, 'The state registry didn’t answer. Try again later.'); }
+    }
+    if (body.action === 'formation') {
+      if (!SOS_FREE_STATES.includes(m.state)) throw new HttpError(400, 'Use the state registry search for this jurisdiction.');
+      try {
+        return NextResponse.json(matchedFormation(m, await sosFor(m)), { headers: { 'Cache-Control': 'private, no-store' } });
+      } catch {
+        throw new HttpError(502, 'The state registry didn’t answer. Try again later.');
+      }
     }
     if (body.action === 'web') {
       try { return NextResponse.json(await findWebPresence(m, body.refresh === true)); }

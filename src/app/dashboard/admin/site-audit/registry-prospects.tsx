@@ -7,7 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
 import { US_STATES } from '@/lib/registry';
-import type { RegistryProspectPage } from '@/app/api/admin/site-audit/prospects/route';
+import type { RegistryProspect, RegistryProspectPage } from '@/app/api/admin/site-audit/prospects/route';
+
+type FormationResult = Pick<RegistryProspect, 'formed' | 'formationSource'>;
 
 export function RegistryProspects() {
   const auth = useAuth();
@@ -17,6 +19,8 @@ export function RegistryProspects() {
   const [result, setResult] = useState<RegistryProspectPage | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Record<string, FormationResult | { error: string }>>({});
 
   useEffect(() => {
     if (!state) return;
@@ -33,11 +37,24 @@ export function RegistryProspects() {
     setError('');
   }
 
+  async function checkFormation(dot: string) {
+    const key = `${state}:${dot}`;
+    setChecking(key);
+    try {
+      const filing = await apiFetch<FormationResult>(auth, `/api/admin/registry/${encodeURIComponent(dot)}?state=${state}`, { action: 'formation' });
+      setChecks(previous => ({ ...previous, [key]: filing }));
+    } catch (error) {
+      setChecks(previous => ({ ...previous, [key]: { error: error instanceof Error ? error.message : 'State registry lookup failed.' } }));
+    } finally {
+      setChecking(null);
+    }
+  }
+
   return (
     <Card className="print:hidden">
       <CardHeader>
         <CardTitle>Mover outreach prospects</CardTitle>
-        <p className="text-sm text-muted-foreground">Browse likely movers by state, newest FMCSA records first. State formation dates appear when a business record is already on file.</p>
+        <p className="text-sm text-muted-foreground">Browse likely movers by state, newest FMCSA records first. Check a mover’s state filing from the list where lookup is available.</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-4">
@@ -76,6 +93,7 @@ export function RegistryProspects() {
         )}
         {state && !result && !error && <p role="status" className="text-sm text-muted-foreground">Loading registry prospects…</p>}
         {result && <p role="status" className="text-sm text-muted-foreground">{result.total.toLocaleString()} matching movers</p>}
+        {result && <a className="text-sm underline" href={result.stateRegistryUrl} target="_blank" rel="noopener noreferrer">Search the {state} business registry</a>}
         {!!result?.rows.length && (
           <>
             <div className="overflow-x-auto">
@@ -90,14 +108,30 @@ export function RegistryProspects() {
                   </tr>
                 </thead>
                 <tbody>
-                  {result.rows.map(row => (
+                  {result.rows.map(row => {
+                    const key = `${state}:${row.dot}`;
+                    const lookup = checks[key];
+                    const error = lookup && 'error' in lookup ? lookup.error : null;
+                    const filing = lookup && 'formed' in lookup ? lookup : row;
+                    return (
                     <tr key={row.dot} className="border-b align-top">
                       <td className="p-2">
                         <Link className="font-semibold underline" href={`/dashboard/admin/movers?dot=${encodeURIComponent(row.dot)}&state=${state}`}>{row.name}</Link>
                         <p className="text-xs text-muted-foreground">{row.city}, {state} · USDOT {row.dot}</p>
                       </td>
                       <td className="p-2 whitespace-nowrap">{row.fmcsaAdded || 'Unknown'}</td>
-                      <td className="p-2 whitespace-nowrap">{row.formed || 'Unknown'}</td>
+                      <td className="min-w-36 p-2">
+                        {filing.formed ? <>
+                          <p className="whitespace-nowrap">{filing.formed}</p>
+                          {filing.formationSource && <p className="text-xs text-muted-foreground">{filing.formationSource}</p>}
+                        </> : lookup && !error ? <p role="status" className="text-xs text-muted-foreground">No confirmed formation date</p>
+                          : result.formationLookupAvailable ? <>
+                            {error && <p role="alert" className="mb-1 text-xs text-destructive">{error}</p>}
+                            <Button size="sm" variant="outline" disabled={checking !== null} aria-label={`Check state filing for ${row.name}`} onClick={() => void checkFormation(row.dot)}>
+                              {checking === key ? 'Checking…' : 'Check state filing'}
+                            </Button>
+                          </> : 'Unknown'}
+                      </td>
                       <td className="p-2 break-all">{row.website || 'No known website'}</td>
                       <td className="p-2">
                         {row.audit ? (
@@ -108,7 +142,8 @@ export function RegistryProspects() {
                         ) : 'Needs review'}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

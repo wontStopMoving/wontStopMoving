@@ -101,6 +101,32 @@ test('admin dashboard keeps sidebar scroll and highlights the current page @mobi
   await expect(nav.getByRole('link', { name: 'Applications', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
+test('admin can confirm a state filing without leaving mover outreach @mobile', async ({ page, isMobile }) => {
+  await signInPortal(page, 'admin');
+  await page.route('**/api/admin/site-audit/prospects?*', route => route.fulfill({ json: {
+    page: 1, pages: 1, total: 1, formationLookupAvailable: true, stateRegistryUrl: 'https://file.dos.pa.gov/search/business',
+    rows: [{ dot: '8765501', name: 'Fixture Moving', city: 'Pittsburgh', fmcsaAdded: '2026-11-01', formed: null, formationSource: null, website: null, audit: null }],
+  } }));
+  await page.route('**/api/admin/registry/8765501?state=PA', async route => {
+    expect(route.request().postDataJSON()).toEqual({ action: 'formation' });
+    await route.fulfill({ json: { formed: '2026-10-01', formationSource: 'Pennsylvania Department of State' } });
+  });
+  await page.goto('/dashboard/admin/site-audit');
+  await page.getByRole('combobox', { name: 'State', exact: true }).selectOption('PA');
+  const check = page.getByRole('button', { name: 'Check state filing for Fixture Moving' });
+  if (isMobile) {
+    // The table scrolls horizontally on mobile and the dashboard header is sticky.
+    await check.evaluate(button => button.scrollIntoView({ block: 'center', inline: 'center' }));
+    await check.tap();
+  } else {
+    await check.click();
+  }
+  const row = page.getByRole('row').filter({ hasText: 'Fixture Moving' });
+  await expect(row.getByText('2026-10-01')).toBeVisible();
+  await expect(row.getByText('2026-11-01')).toBeVisible();
+  await expect(row.getByText('Pennsylvania Department of State')).toBeVisible();
+});
+
 test('employees retain access to staff lookup through either URL', async ({ page }) => {
   await signInPortal(page, 'employee');
   for (const path of ['/dashboard/employee/lookup', '/dashboard/admin/lookup']) {

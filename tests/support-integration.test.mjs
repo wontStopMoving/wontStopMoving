@@ -53,6 +53,7 @@ import { join } from 'node:path';
 import { emailDeliveryProvider, safeTransientEmailError } from '../src/lib/server/email-provider.ts';
 import { processSesNotification, validateSnsMessage } from '../src/lib/server/ses-feedback.ts';
 import { deliverEmail, processEmailQueue } from '../src/lib/server/email-outbox.ts';
+import { lookupSos, matchedFormation } from '../src/lib/server/sos.ts';
 
 const base = process.env.SUPPORT_TEST_BASE_URL;
 if (!base?.startsWith('http://127.0.0.1:') || !process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
@@ -2510,4 +2511,52 @@ test('Site Audit prospects join saved audits by USDOT within a paginated state l
   assert.equal(missing.total, 20);
   assert.equal(missing.rows[0].website, 'https://saved-mover.example', 'Saved audit can discover a site that the registry lacks');
   assert.equal(missing.rows[1].website, null);
+});
+
+test('PA and DC filing sources distinguish local formations from out-of-state registrations', async t => {
+  const entity = { name: 'Fixture Moving LLC', dba: '' };
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input);
+    if (url.hostname === 'data.pa.gov') {
+      assert.equal(url.pathname, '/resource/xvd7-5r2c.json');
+      assert.match(url.searchParams.get('$where'), /'FIXTURE MOVING%'/);
+      assert.equal(url.searchParams.get('$group'), 'business_name,filing_number,typeofbusinessregistration,creationdate');
+      return Response.json([
+        { business_name: 'FIXTURE MOVING, LLC', filing_number: 'PA1', typeofbusinessregistration: 'Domestic Limited Liability Company', creationdate: '2026-10-01T00:00:00.000' },
+      ]);
+    }
+    assert.equal(url.hostname, 'maps2.dcgis.dc.gov');
+    assert.equal(url.searchParams.get('returnGeometry'), 'false');
+    const domestic = url.searchParams.get('where').includes('CAPITAL');
+    return Response.json({ features: [{ attributes: {
+      BUSINESS_NAME: domestic ? 'CAPITAL MOVING' : 'FIXTURE MOVING LLC', SUFFIX: domestic ? 'LLC' : '',
+      FILE_NUMBER: 'DC1', LOCALE: domestic ? 'Domestic' : 'Foreign', ENTITY_STATUS: 'Active - In Good Standing', EFFECTIVE_DATE: Date.parse('2026-11-01T04:00:00Z'),
+    } }] });
+  });
+  const pa = await lookupSos('PA', [entity.name]);
+  assert.deepEqual(matchedFormation({ ...entity, state: 'PA' }, pa), { formed: '2026-10-01', formationSource: 'Pennsylvania Department of State' });
+  const dc = await lookupSos('DC', [entity.name]);
+  assert.equal(dc.best.id, 'DC1');
+  assert.equal(matchedFormation({ ...entity, state: 'DC' }, dc).formed, null);
+  const dcName = 'Capital Moving LLC';
+  assert.equal(matchedFormation({ name: dcName, dba: '', state: 'DC' }, await lookupSos('DC', [dcName])).formed, '2026-11-01');
+  assert.equal(matchedFormation({ ...entity, state: 'PA' }, { matches: [...pa.matches, { ...pa.best, id: 'PA2' }] }).formed, null);
+});
+
+test('outreach can read a cached formation from a supported registry as an admin', async () => {
+  const state = 'PA', dot = '8765501', name = 'FIXTURE MOVING LLC';
+  const mover = { ...toMover(census({ dot_number: dot, legal_name: name, phy_state: state, phy_city: 'PITTSBURGH' }),
+    { mc: '', hhg: true, active: true, broker: false }, () => null), likelyMover: true };
+  writeFileSync(join(process.env.REGISTRY_LOCAL_DIR, 'PA.json.gz'), gzipSync(Buffer.from(JSON.stringify([mover]))));
+  const filing = { name: 'Fixture Moving, LLC', state, id: 'PA1', formed: '2026-10-01', source: 'Pennsylvania Department of State' };
+  await db.doc(`registryEnrichment/${dot}`).set({ dot, state, sos: { best: filing, matches: [filing], free: true, checkedAt: Timestamp.now() } });
+  const url = `${base}/api/admin/registry/${dot}?state=PA`;
+  assert.equal((await fetch(url, authorized(customerToken, { action: 'formation' }))).status, 403);
+  const response = await fetch(url, authorized(adminToken, { action: 'formation' }));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await response.json(), { formed: filing.formed, formationSource: filing.source });
+  const list = await (await fetch(`${base}/api/admin/site-audit/prospects?state=PA`, { headers: { Authorization: `Bearer ${adminToken}` } })).json();
+  assert.equal(list.formationLookupAvailable, true);
+  assert.equal(list.rows[0].formationSource, filing.source);
 });

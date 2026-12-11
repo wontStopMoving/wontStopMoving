@@ -306,7 +306,7 @@ type Detail = {
   mover: Row & { cell: string; cdl: number; trucks: number; added: string; updated: string; safety: string; county: string; unitsReported: number; forHire: boolean; authActive: boolean };
   kind: string | null; kindLabel: string | null; kindConfidence: number | null; jev: boolean;
   sos: { best: { name: string; status: string; active: boolean | null; entityType: string; formed: string; agent: string; agentAddress: string; id: string; source: string; url: string | null } | null; matches: unknown[]; free: boolean; checkedAt: string | null } | null;
-  sosSearchUrl: string; insurance: { type: string; insurer: string; policy: string; coverage: number; effective: string }[]; competitorId: string | null; links: Record<string, string>;
+  sosLookupAvailable: boolean; sosSearchUrl: string; insurance: { type: string; insurer: string; policy: string; coverage: number; effective: string }[]; competitorId: string | null; links: Record<string, string>;
   web: Web | null; searchReady: boolean; braveReady: boolean; places: { ready: boolean; usage: PlacesUsage | null };
   statsReady: { instagram: boolean; youtube: boolean }; socialStats: Record<string, PlatformStats> | null; social: { summary: SocialSummary; score: number | null; activity: string } | null; strategy: string | null; safety: SafetyInfo | null;
 };
@@ -410,15 +410,15 @@ function CompanyPanel({ dot, state, onClose, onChanged }: { dot: string; state: 
         </section>
 
         <section className="space-y-2 bg-slate-50 rounded-xl p-4">
-          <div className="flex justify-between items-center"><p className="font-bold">State business registry</p><Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('sos', {}, 'Registry checked')}>{busy === 'sos' ? 'Checking…' : d.sos?.checkedAt ? 'Check again' : 'Check now'}</Button></div>
+          <div className="flex justify-between items-center"><p className="font-bold">State business registry</p>{d.sosLookupAvailable && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('sos', {}, 'Registry checked')}>{busy === 'sos' ? 'Checking…' : d.sos?.checkedAt ? 'Check again' : 'Check now'}</Button>}</div>
           {d.sos?.best ? <div className="grid grid-cols-2 gap-3">
-            <Field label="Registered name">{d.sos.best.name}</Field><Field label="Status">{d.sos.best.status}</Field>
-            <Field label="Entity type">{d.sos.best.entityType}</Field><Field label="Formed">{d.sos.best.formed}</Field>
+            <Field label="Registered name">{d.sos.best.name}</Field><Field label="Status">{d.sos.best.status || 'Unknown'}</Field>
+            <Field label="Entity type">{d.sos.best.entityType}</Field><Field label="Formed">{d.sos.best.formed || 'Unknown'}</Field>
             <Field label="Registered agent">{d.sos.best.agent}{d.sos.best.agentAddress && <><br /><span className="text-xs">{d.sos.best.agentAddress}</span></>}</Field>
             <Field label="State ID">{d.sos.best.id}</Field>
             <p className="col-span-2 text-xs text-muted-foreground">Source: {d.sos.best.source}{d.sos.checkedAt ? `, checked ${new Date(d.sos.checkedAt).toLocaleDateString()}` : ''}. Matched by name; confirm it’s the same company.</p>
           </div> : d.sos?.checkedAt && d.sos.free ? <p className="text-sm text-muted-foreground">No matching registration found under this name.</p>
-            : <p className="text-sm text-muted-foreground">{['CO', 'CT', 'NY', 'OR', 'TX'].includes(m.state) ? 'Click “Check now” to look it up in the state’s free registry data.' : `${m.state} doesn’t publish its business registry as free data.`} <a className="underline" href={d.sosSearchUrl} target="_blank" rel="noreferrer noopener">Search the {m.state} registry</a></p>}
+            : <p className="text-sm text-muted-foreground">{d.sosLookupAvailable ? 'Click “Check now” to look up the company.' : 'Use the jurisdiction’s registry search.'} <a className="underline" href={d.sosSearchUrl} target="_blank" rel="noreferrer noopener">Search the {m.state} registry</a></p>}
         </section>
 
         <section className="space-y-2">

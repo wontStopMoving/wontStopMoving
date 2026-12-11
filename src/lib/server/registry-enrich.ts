@@ -4,7 +4,7 @@ import { loadPartners, loadState } from './registry-store';
 import { radarSettings, watchedStates } from './market';
 import { servicesLabel, tupleToMover } from '@/lib/carriers';
 import { classifyMover, classifyPartner, classifyStrategy, jevConfigured, type MoverKind, type PartnerFit, type Strategy, type StrategySignals } from './jev';
-import { lookupSos, sosSearchUrl, type SosRecord } from './sos';
+import { lookupSos, SOS_FREE_STATES, sosSearchUrl, type SosRecord } from './sos';
 import { stateSummaries } from './registry-query';
 import { runPriceIndex } from './price-index';
 import type { Safety } from '@/lib/safety';
@@ -69,11 +69,13 @@ export async function sosFor(m: Mover, refresh = false) {
   const ref = adminDb().doc(`registryEnrichment/${m.dot}`);
   const cached = (await ref.get()).data()?.sos;
   const week = 7 * 86400_000;
-  if (!refresh && cached?.checkedAt && Date.now() - cached.checkedAt.toMillis() < week) return { ...cached, checkedAt: iso(cached.checkedAt) };
+  if (!refresh && cached?.checkedAt && cached.free === SOS_FREE_STATES.includes(m.state) && Date.now() - cached.checkedAt.toMillis() < week) {
+    return { ...cached, checkedAt: iso(cached.checkedAt) } as NonNullable<Enrichment['sos']>;
+  }
   const result = await lookupSos(m.state, [m.name, m.dba]);
   const sos = { best: result?.best || null, matches: result?.matches || [], free: !!result, searchUrl: sosSearchUrl(m.state), checkedAt: FieldValue.serverTimestamp() };
   await ref.set({ dot: m.dot, state: m.state, sos }, { merge: true });
-  return { ...sos, checkedAt: new Date().toISOString() };
+  return { ...sos, checkedAt: new Date().toISOString() } satisfies NonNullable<Enrichment['sos']>;
 }
 
 /** Runs `fn` over items with limited parallelism until the deadline. */

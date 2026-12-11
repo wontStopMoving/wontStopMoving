@@ -1,10 +1,8 @@
 import { sodaHeaders } from './soda-token';
 
 /**
- * Secretary of State (business registry) lookups. Five states publish their
- * registries as free open-data APIs, which we query by company name:
- * Colorado, Connecticut, New York, Oregon and Texas. Everywhere else we link
- * to the state's own search page instead of scraping it.
+ * Secretary of State (business registry) lookups through public data APIs.
+ * Other jurisdictions link to the state's search page.
  */
 export type SosRecord = { state: string; name: string; status: string; active: boolean | null; entityType: string; formed: string; agent: string; agentAddress: string; id: string; source: string; url: string | null };
 
@@ -12,8 +10,12 @@ const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const day = (v: unknown) => s(v).slice(0, 10);
 const esc = (v: string) => v.replace(/'/g, "''").toUpperCase();
 
-async function soda<T>(host: string, id: string, where: string, limit = 5): Promise<T[]> {
+async function soda<T>(host: string, id: string, where: string, limit = 5, projection?: string): Promise<T[]> {
   const qs = new URLSearchParams({ $where: where, $limit: String(limit) });
+  if (projection) {
+    qs.set('$select', projection);
+    qs.set('$group', projection);
+  }
   const res = await fetch(`https://${host}/resource/${id}.json?${qs}`, { signal: AbortSignal.timeout(15_000), headers: sodaHeaders() });
   if (!res.ok) throw new Error(`${host} answered ${res.status}`);
   return res.json() as Promise<T[]>;
@@ -21,6 +23,36 @@ async function soda<T>(host: string, id: string, where: string, limit = 5): Prom
 
 /** Strips punctuation and entity suffixes so "ACME MOVING, INC." matches "Acme Moving Inc". */
 export const nameKey = (n: string) => n.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\b(INC|LLC|L L C|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PC|PLLC)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+// A filing may place a comma before its entity suffix. Search a shorter prefix
+// and compare normalized full names before showing a date in the outreach list.
+const filingPrefix = (name: string) => esc(name.replace(/[\s,-]+(?:L L C|LLC|INC|CORP|CORPORATION|LTD|LLP|LP|PC|PLLC)$/i, '').trim());
+const PA_SOURCE = 'Pennsylvania Department of State';
+const DC_SOURCE = 'D.C. Department of Licensing and Consumer Protection';
+const DC_CORPORATIONS = 'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Business_Licensing_and_Grants_WebMercator/FeatureServer/0/query';
+
+async function dcFilings(name: string): Promise<SosRecord[]> {
+  const params = new URLSearchParams({
+    where: `UPPER(BUSINESS_NAME) LIKE '${filingPrefix(name)}%'`,
+    outFields: 'FILE_NUMBER,BUSINESS_NAME,SUFFIX,LOCALE,ENTITY_STATUS,MODELTYPE,EFFECTIVE_DATE',
+    returnGeometry: 'false', resultRecordCount: '12', f: 'json',
+  });
+  const response = await fetch(`${DC_CORPORATIONS}?${params}`, { signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error(`D.C. business registry answered ${response.status}`);
+  const data = await response.json() as { features?: { attributes: Record<string, unknown> }[] };
+  if (!Array.isArray(data.features)) throw new Error('D.C. business registry returned no records field');
+  return data.features.map(({ attributes: r }) => {
+    const status = s(r.ENTITY_STATUS);
+    const date = typeof r.EFFECTIVE_DATE === 'number' ? new Date(r.EFFECTIVE_DATE) : null;
+    return {
+      state: 'DC', name: [s(r.BUSINESS_NAME), s(r.SUFFIX)].filter(Boolean).join(' '), status,
+      active: status ? /^active\b/i.test(status) : null, entityType: s(r.MODELTYPE),
+      formed: s(r.LOCALE) === 'Domestic' && date && Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : '',
+      agent: '', agentAddress: '', id: s(r.FILE_NUMBER), source: DC_SOURCE,
+      url: 'https://catalog.data.gov/dataset/corporate-registration',
+    };
+  });
+}
 
 const ADAPTERS: Record<string, (name: string) => Promise<SosRecord[]>> = {
   CO: async name => (await soda<Record<string, string>>('data.colorado.gov', '4ykn-tg5h', `upper(entityname) like '${esc(name)}%'`)).map(r => ({
@@ -62,6 +94,13 @@ const ADAPTERS: Record<string, (name: string) => Promise<SosRecord[]>> = {
     active: r.right_to_transact_business_code === 'A', entityType: s(r.taxpayer_organizational_type), formed: day(r.sos_charter_date),
     agent: '', agentAddress: '', id: s(r.secretary_of_state_sos_or_coa_file_number) || s(r.taxpayer_number), source: 'Texas Comptroller: active franchise taxpayers (open data)', url: null,
   })),
+  PA: async name => (await soda<Record<string, string>>('data.pa.gov', 'xvd7-5r2c', `upper(business_name) like '${filingPrefix(name)}%'`, 12,
+    'business_name,filing_number,typeofbusinessregistration,creationdate')).map(r => ({
+    state: 'PA', name: s(r.business_name), status: '', active: null, entityType: s(r.typeofbusinessregistration),
+    formed: /^domestic\b/i.test(s(r.typeofbusinessregistration)) ? day(r.creationdate) : '',
+    agent: '', agentAddress: '', id: s(r.filing_number), source: PA_SOURCE, url: 'https://data.pa.gov/d/xvd7-5r2c',
+  })),
+  DC: dcFilings,
 };
 
 export const SOS_FREE_STATES = Object.keys(ADAPTERS);
@@ -73,6 +112,7 @@ export const SOS_SEARCH: Record<string, string> = {
   OR: 'https://sos.oregon.gov/business/Pages/find.aspx', CT: 'https://service.ct.gov/business/s/onlinebusinesssearch', GA: 'https://ecorp.sos.ga.gov/BusinessSearch',
   PA: 'https://file.dos.pa.gov/search/business', IL: 'https://apps.ilsos.gov/businessentitysearch/', NJ: 'https://www.njportal.com/DOR/BusinessNameSearch/',
   AZ: 'https://ecorp.azcc.gov/EntitySearch/Index', NV: 'https://esos.nv.gov/EntitySearch/OnlineEntitySearch', MA: 'https://corp.sec.state.ma.us/corpweb/corpsearch/CorpSearch.aspx',
+  DC: 'https://dlcp.dc.gov/page/corporations',
 };
 export const sosSearchUrl = (state: string) => SOS_SEARCH[state] || `https://www.google.com/search?q=${encodeURIComponent(`${state} secretary of state business entity search`)}`;
 
@@ -86,7 +126,18 @@ export async function lookupSos(state: string, names: string[]): Promise<{ match
     if (query.length < 3) continue;
     for (const r of await adapter(query)) { const k = `${r.id}:${r.name}`; if (!seen.has(k)) { seen.add(k); matches.push(r); } }
   }
-  const wanted = names.map(nameKey);
-  const best = matches.find(m => wanted.includes(nameKey(m.name))) || matches.find(m => m.active) || matches[0] || null;
-  return { matches: matches.slice(0, 8), best };
+  const wanted = new Set(names.map(nameKey).filter(Boolean));
+  const exact = matches.filter(m => wanted.has(nameKey(m.name)));
+  const best = exact[0] || matches.find(m => m.active) || matches[0] || null;
+  return { matches: [...exact, ...matches.filter(m => !wanted.has(nameKey(m.name)))].slice(0, 8), best };
+}
+
+export function matchedFormation(mover: { state: string; name: string; dba: string }, result?: { matches?: SosRecord[]; best?: SosRecord | null }) {
+  const names = new Set([mover.name, mover.dba].map(nameKey).filter(Boolean));
+  const candidates = [...(result?.matches || []), ...(result?.best ? [result.best] : [])];
+  const exact = candidates.filter(record => record.state === mover.state && names.has(nameKey(record.name)));
+  const filings = new Map(exact.map(record => [`${record.id}:${record.formed}`, record]));
+  const [record] = filings.values();
+  if (filings.size !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(record?.formed || '')) return { formed: null, formationSource: null };
+  return { formed: record.formed, formationSource: record.source || null };
 }
