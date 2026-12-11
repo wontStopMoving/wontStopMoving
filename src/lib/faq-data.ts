@@ -8,8 +8,8 @@ export const FAQ_CATEGORIES: { title: string; items: { q: string; a: string }[] 
         a: "Getting a quote is simple! Click the 'Get a Quote' button at the top of any page. Our AI-driven system will ask for your pickup/dropoff zip codes, move size, and date to provide a professional estimate in minutes."
       },
       {
-        q: "Are your quotes binding?",
-        a: "We primarily offer 'Binding Not-to-Exceed' quotes. This means you will never pay more than your original estimate for the services and inventory listed, but if your shipment weighs less than expected, you'll actually pay less. It's the most transparent pricing model in the industry."
+        q: "Are quotes binding?",
+        a: "Fixed quotes show the total before you pay, and hourly bookings show the rate and minimum hours. Extra time is charged only if you accept a request in the app. For an interstate move, ask your provider for a written binding or not-to-exceed estimate."
       },
       {
         q: "How far in advance should I book my move?",
@@ -22,7 +22,7 @@ export const FAQ_CATEGORIES: { title: string; items: { q: string; a: string }[] 
     items: [
       {
         q: "Do you offer professional packing services?",
-        a: "Yes! Our 'White-Glove Packing' service covers everything from wrapping individual pieces of china to professional organization in your new home. We provide all high-quality materials and our teams are trained in specialized techniques for maximum protection."
+        a: "Yes! Our 'White-Glove Packing' service covers everything from wrapping individual pieces of china to professional organization in your new home. Many providers supply materials; check what is included on the provider's profile or quote."
       },
       {
         q: "Can you move high-value or fragile items?",
@@ -47,7 +47,7 @@ export const FAQ_CATEGORIES: { title: string; items: { q: string; a: string }[] 
       },
       {
         q: "What happens if there is bad weather on moving day?",
-        a: "Our movers follow adverse-weather practices. We use specialized floor runners, industrial shrink-wrap, and canopy systems to keep your items dry and your floors clean during rain or snow. Your safety and the protection of your assets are our priority."
+        a: "Ask your provider how they handle rain or snow, such as floor runners, shrink-wrap and covers. If the weather makes your date unsafe, contact your provider and our support team to reschedule."
       }
     ]
   },
@@ -55,8 +55,8 @@ export const FAQ_CATEGORIES: { title: string; items: { q: string; a: string }[] 
     title: "Protection & Payments",
     items: [
       {
-        q: "What kind of insurance protection do you provide?",
-        a: "We offer full Valuation Protection. Standard Released Value Protection is included at no extra cost, but we highly recommend our Full Value Replacement plan for total peace of mind. Our specialists can walk you through the details of each plan."
+        q: "Is my move insured?",
+        a: "Wont Stop Moving is a marketplace, not a moving company, and does not insure moves. Coverage comes from the provider who does the work. Profiles show which providers have proof of insurance on file. Ask your provider about liability coverage and valuation options, and get them in writing before you book."
       },
       {
         q: "What payment methods do you accept?",

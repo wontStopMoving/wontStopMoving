@@ -23,7 +23,7 @@ export default function LocalMovingPage() {
     },
     {
       title: "Full Assembly Service",
-      desc: "Our teams don't just move boxes; they disassemble and reassemble furniture so you can settle in immediately.",
+      desc: "Many providers also disassemble and reassemble furniture, so you can settle in immediately.",
       icon: Box
     },
     {
@@ -32,8 +32,8 @@ export default function LocalMovingPage() {
       icon: MapPin
     },
     {
-      title: "Premium Protection",
-      desc: "Every local move includes standard valuation protection, with full-value replacement options available.",
+      title: "Paid When It's Done",
+      desc: "Your provider is paid only after you confirm the work is complete. Ask them about coverage before you book.",
       icon: ShieldCheck
     }
   ];
@@ -105,7 +105,7 @@ export default function LocalMovingPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">THE <span className="text-accent">PRECISION</span> OF LOCAL LOGISTICS</h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  A local move might seem simple, but the logistics of navigating urban density or suburban schedules requires expertise. Our teams across the country are background-checked, uniformed professionals trained in the specific challenges of their territory.
+                  A local move might seem simple, but the logistics of navigating urban density or suburban schedules requires expertise. Providers on our marketplace know the challenges of their own territory, and profiles show who passed a background check.
                 </p>
                 <div className="grid gap-4">
                   {[
@@ -134,8 +134,8 @@ export default function LocalMovingPage() {
         <section className="py-24 bg-secondary text-white overflow-hidden">
           <div className="container mx-auto px-4">
             <div className="text-center mb-16 max-w-2xl mx-auto">
-              <h2 className="text-4xl font-black uppercase mb-4">OUR LOCAL FLEET</h2>
-              <p className="opacity-60">Our movers use vehicles suited to tight city streets, so your belongings arrive safely.</p>
+              <h2 className="text-4xl font-black uppercase mb-4">THE RIGHT VEHICLE</h2>
+              <p className="opacity-60">Many local providers use vehicles suited to tight city streets. Check what your crew brings before you book.</p>
             </div>
             
             <div className="grid md:grid-cols-3 gap-8">

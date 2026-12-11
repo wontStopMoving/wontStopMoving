@@ -42,7 +42,7 @@ export default function JunkRemovalPage() {
           <div className="container mx-auto px-4">
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
               {[
-                { title: "Same-Day Haul", desc: "Quick response teams to clear space before our movers arrive.", icon: Truck },
+                { title: "Same-Day Haul", desc: "Quick-response crews to clear space before moving day.", icon: Truck },
                 { title: "Eco-Friendly", desc: "We prioritize recycling and responsible disposal for all junk.", icon: Leaf },
                 { title: "Donation Assist", desc: "Delivery of reusable items to local charities with receipts provided.", icon: Recycle },
                 { title: "Full Clear", desc: "Removal from attics, basements, and garages with no heavy lifting for you.", icon: Trash2 },
@@ -83,7 +83,7 @@ export default function JunkRemovalPage() {
                     "Transparent pricing based on volume",
                     "E-waste recycling for old electronics",
                     "Responsible hazardous material referral",
-                    "Uniformed, background-checked removal crews"
+                    "Profiles show who passed a background check"
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 font-bold text-primary">
                       <CheckCircle2 className="h-5 w-5 text-accent" />

@@ -30,7 +30,7 @@ export default function TypesOfMovesPage() {
     {
       title: "Specialized Relocation",
       icon: ShieldCheck,
-      desc: "Moves that require specific protocols, background checks, or unique sensitivity across our 51 nationwide regions.",
+      desc: "Moves that require specific protocols, background-checked crews, or unique sensitivity, wherever providers are listed.",
       items: ["Military PCS Support", "Senior Transitions", "Student Moving", "Hospitality FF&E"]
     },
     {

@@ -75,7 +75,7 @@ export default function PianoMovingPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">INSTRUMENT <span className="text-accent">PRECISION</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Moving a piano is a masterclass in physics. We disassemble the pedals and legs of grand pianos, securing the main body on a skid board before wrapping it in moisture-barrier protection.
+                  Moving a piano is a masterclass in physics. Experienced piano movers remove the pedals and legs of a grand piano, secure the body on a skid board and wrap it in moisture-barrier protection. Ask your provider how they will handle yours.
                 </p>
                 <div className="grid gap-4">
                   {[

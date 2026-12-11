@@ -76,14 +76,14 @@ export default function CleaningServicesPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">SANITY & <span className="text-accent">SANITIZATION</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Moving is tiring enough without having to scrub floors. Our cleaning teams work in tandem with our movers to ensure your old space is spotless for the next occupants and your new space is pristine for your arrival.
+                  Moving is tiring enough without having to scrub floors. Book cleaning alongside your move so your old space is spotless for the next occupants and your new space is pristine for your arrival.
                 </p>
                 <div className="grid gap-4">
                   {[
                     "Eco-friendly and non-toxic cleaning products",
                     "HEPA-filter vacuuming for allergen reduction",
                     "Professional appliance and cabinet cleaning",
-                    "Guaranteed satisfaction or we re-clean for free"
+                    "Re-clean terms agreed with your provider up front"
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 font-bold text-primary">
                       <CheckCircle2 className="h-5 w-5 text-accent" />

@@ -55,7 +55,7 @@ export default function BookingPage() {
                   <div className="space-y-2">
                     <h3 className="text-2xl font-black text-primary uppercase tracking-tight">Provider Marketplace</h3>
                     <p className="text-muted-foreground leading-relaxed text-sm">
-                      Book a background-checked crew by the hour and pay at checkout. Share your payment code when the job is done so your mover can release their payment.
+                      Book a local crew by the hour and pay at checkout. Profiles show which providers passed a background check. Share your payment code when the job is done so your mover can release their payment.
                     </p>
                   </div>
                   <Button asChild className="w-full bg-accent hover:bg-accent/90 text-white rounded-xl h-14 text-base font-bold group-hover:gap-4 transition-all">

@@ -56,7 +56,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   'junk-removal': { name: 'Junk Removal', description: 'Haul away unwanted items before or after a move, with donation and recycling where possible.' },
   'cleaning-services': { name: 'Move-In & Move-Out Cleaning', description: 'Deep move-in and move-out cleaning so you can hand over or settle into a clean home.' },
   'handyman-assembly': { name: 'Handyman & Furniture Assembly', description: 'Furniture assembly, TV mounting and picture hanging so your new place is ready on day one.' },
-  'protection-plans': { name: 'Moving Protection Plans', description: 'Protection options for your belongings during the move, explained clearly before you book.' },
+  'protection-plans': { name: 'Moving Coverage & Valuation', description: 'How released value and full value protection work, and what to ask your mover about coverage before you book.' },
   'types-of-moves': { name: 'Types of Moves', description: 'From apartments and houses to offices and specialty items: the kinds of moves we handle.' },
 };
 

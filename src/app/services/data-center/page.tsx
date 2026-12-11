@@ -76,7 +76,7 @@ export default function DataCenterMovingPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">INFRASTRUCTURE <span className="text-accent">SECURITY</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Moving a data center is not just about moving hardware; it's about moving your organization's digital pulse. Our teams are background-checked and trained in high-security logistics.
+                  Moving a data center is not just about moving hardware; it's about moving your organization's digital pulse. Choose a provider whose profile shows a clear background check, and confirm their experience with high-security moves.
                 </p>
                 <div className="grid gap-4">
                   {[

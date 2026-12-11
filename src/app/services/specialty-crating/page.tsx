@@ -76,7 +76,7 @@ export default function SpecialtyCratingPage() {
               <div className="lg:w-1/2 space-y-8">
                 <h2 className="text-4xl font-black text-primary uppercase">ENGINEERED <span className="text-accent">SAFETY</span></h2>
                 <p className="text-lg text-muted-foreground leading-relaxed">
-                  Some items are simply too valuable or fragile for standard boxes. Our specialty crating teams analyze the center of gravity and fragility of your item to build a protective exoskeleton that guarantees safety during cross-country transit.
+                  Some items are simply too valuable or fragile for standard boxes. A crating specialist assesses the center of gravity and fragility of your item and builds a custom crate to protect it in transit.
                 </p>
                 <div className="grid gap-4">
                   {[
