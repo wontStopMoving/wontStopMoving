@@ -248,6 +248,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Internal staff notes about a lead (call notes, playbook answers). Server
+    // only: customers can read their own quote, so notes must never live there.
+    match /leadStaffNotes/{quoteId} {
+      allow read, write: if false;
+    }
+
     // Default deny fallback
     match /{document=**} {
       allow read, write: if false;

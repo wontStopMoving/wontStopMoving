@@ -413,3 +413,17 @@ test('discount verifications can only be accessed through server endpoints', asy
   }
   await assertFails(setDoc(doc(as('newcust'), 'discountVerifications/newcust'), { uid: 'newcust', type: 'senior', status: 'approved' }));
 });
+
+test('staff lead notes are server-only: customers can read their quote but never the notes', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'quotes/q-notes'), { customerId: 'cust', status: 'new', name: 'Cust' });
+    await setDoc(doc(ctx.firestore(), 'leadStaffNotes/q-notes'), { quoteId: 'q-notes', notes: [{ text: 'internal', by: 'boss', byName: 'Boss', at: 1 }] });
+  });
+  await assertSucceeds(getDoc(doc(as('cust'), 'quotes/q-notes')));
+  await assertFails(getDoc(doc(as('cust'), 'leadStaffNotes/q-notes')));
+  await assertFails(getDoc(doc(as('boss'), 'leadStaffNotes/q-notes')));
+  await assertFails(setDoc(doc(as('cust'), 'leadStaffNotes/q-notes'), { notes: [] }));
+  await assertFails(setDoc(doc(as('boss'), 'leadStaffNotes/q-x'), { notes: [] }));
+  // Customers still cannot write staff notes onto their own quote.
+  await assertFails(updateDoc(doc(as('cust'), 'quotes/q-notes'), { leadNotes: [{ text: 'x' }] }));
+});

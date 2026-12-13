@@ -6,6 +6,7 @@ import { CALL_TYPES, DISPOSITIONS, SERVICES } from '@/lib/sales-playbook';
 import { MOVE_PRICING, ADDON_PRICING, calculateMoveTotal } from '@/lib/pricing';
 import { zipRoadMiles } from '@/lib/server/distance';
 import { markLeadContacted } from '@/lib/server/leads';
+import { addStaffNote } from '@/lib/server/lead-staff-notes';
 
 /**
  * Sales and service call log (`salesCalls`, server-only). Reps (employees)
@@ -155,7 +156,7 @@ export async function POST(req: Request) {
         // The call's notes and answers also show on the lead in the inbox.
         const answered = Object.values(answers).map(a => `${a.label}: ${a.answer}`).join('\n');
         const text = [str(body.notes, 4000), answered].filter(Boolean).join('\n\n');
-        if (text) await db.doc(`quotes/${body.leadId}`).update({ leadNotes: FieldValue.arrayUnion({ text: `Call (${disposition.label || disposition.id}): ${text}`.slice(0, 2000), by: user.uid, byName: str(rep?.name, 120) || user.email || 'Rep', at: Date.now() }) });
+        if (text) await addStaffNote(db, body.leadId, { text: `Call (${disposition.label || disposition.id}): ${text}`.slice(0, 2000), by: user.uid, byName: str(rep?.name, 120) || user.email || 'Rep', at: Date.now() });
         // No more automatic reminders once the customer has booked or said no.
         if (['booked', 'not-interested', 'do-not-call'].includes(disposition.id)) {
           await db.doc(`quotes/${body.leadId}`).update({ followUpsStopped: true, followUpsStoppedReason: disposition.id, followUpsStoppedAt: FieldValue.serverTimestamp() });
