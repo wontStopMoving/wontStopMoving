@@ -10,13 +10,13 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
       <div className="min-h-screen bg-gray-50 pt-32 pb-20">
         <div className="container mx-auto px-4">
           <div className="max-w-2xl mx-auto">
-            <div className="text-center mb-12 animate-fade-in">
-              <h1 className="text-4xl md:text-5xl font-black text-primary mb-4 uppercase">Get Your <span className="text-accent">Free Quote</span></h1>
-              <p className="text-lg text-muted-foreground">Just a few details and we'll have a tailored moving plan ready for you in minutes.</p>
+            <div className="mb-12 text-center">
+              <h1 className="mb-4 text-3xl font-black uppercase text-primary sm:text-4xl md:text-5xl">
+                Get Your <span className="block text-orange-800 sm:inline">Free Quote</span>
+              </h1>
+              <p className="text-lg text-muted-foreground">Tell us about your move for a tailored estimate.</p>
             </div>
-            <div className="animate-fade-in" style={{ animationDelay: '200ms' }}>
-              <QuoteForm providerId={providerId} initialSize={params.size} />
-            </div>
+            <QuoteForm providerId={providerId} initialSize={params.size} />
           </div>
         </div>
       </div>

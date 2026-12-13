@@ -71,7 +71,7 @@ export default function Home() {
         {/* Stats Bar */}
         <section className="bg-accent py-12">
           <div className="container mx-auto px-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-white">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-slate-950">
               <div>
                 <div className="text-4xl font-black font-headline">Vetted</div>
                 <div className="text-sm uppercase tracking-widest opacity-80">Independent Professionals</div>
@@ -116,8 +116,8 @@ export default function Home() {
                     </div>
                     <h3 className="text-2xl font-bold mb-3 text-primary">{service.title}</h3>
                     <p className="text-muted-foreground mb-6 leading-relaxed">{service.desc}</p>
-                    <Link href={service.href} className="inline-flex items-center text-accent font-bold group-hover:gap-3 transition-all">
-                      Learn More <ArrowRight className="h-4 w-4 ml-2" />
+                    <Link href={service.href} className="inline-flex items-center text-orange-800 font-bold group-hover:gap-3 transition-all">
+                      Explore {service.title} <ArrowRight className="h-4 w-4 ml-2" />
                     </Link>
                   </CardContent>
                 </Card>
@@ -137,7 +137,7 @@ export default function Home() {
           <div className="container mx-auto px-4">
             <div className="flex flex-col lg:flex-row items-center gap-16">
               <div className="lg:w-1/2">
-                <h2 className="text-4xl md:text-5xl font-black mb-6 text-primary leading-tight">WE COVER <span className="text-accent">50 STATES + CANADA</span></h2>
+                <h2 className="text-4xl md:text-5xl font-black mb-6 text-primary leading-tight">WE COVER <span className="text-orange-800">50 STATES + CANADA</span></h2>
                 <p className="text-lg text-muted-foreground mb-8 leading-relaxed">
                   From the bustling streets of New York to the scenic landscapes of Canada, our network is ready. We connect you with vetted local movers, backed by one consistent standard everywhere we operate.
                 </p>
@@ -183,7 +183,7 @@ export default function Home() {
               Get an instant quote in minutes or join our growing team of professionals.
             </p>
             <div className="flex flex-col sm:flex-row justify-center gap-6">
-              <Button asChild size="lg" className="bg-accent hover:bg-accent/90 rounded-full px-12 h-16 text-xl font-black shadow-xl shadow-accent/20">
+              <Button asChild size="lg" className="bg-accent text-slate-950 hover:bg-accent/90 rounded-full px-12 h-16 text-xl font-black shadow-xl shadow-accent/20">
                 <Link href="/quote">BOOK MY MOVE</Link>
               </Button>
               <Button asChild size="lg" variant="ghost" className="text-white border-2 border-white/40 hover:border-white hover:bg-white/10 rounded-full px-12 h-16 text-xl font-black">

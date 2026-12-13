@@ -382,10 +382,10 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
         <form onSubmit={handleSubmit(onSubmit)}>
           {/* Step 1: Logistics */}
           {step === 1 && (
-            <div className="space-y-6 animate-fade-in">
+            <div className="space-y-6">
               <div className="flex items-center gap-3 mb-8">
                 <div className="bg-primary/10 p-2 rounded-lg text-primary"><MapPin className="h-5 w-5" /></div>
-                <h3 className="text-xl font-bold">Where are you moving?</h3>
+                <h2 className="text-xl font-bold">Where are you moving?</h2>
               </div>
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="space-y-2">
@@ -414,7 +414,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
             <div className="space-y-6 animate-fade-in">
               <div className="flex items-center gap-3 mb-8">
                 <div className="bg-primary/10 p-2 rounded-lg text-primary"><Truck className="h-5 w-5" /></div>
-                <h3 className="text-xl font-bold">What are we moving?</h3>
+                <h2 className="text-xl font-bold">What are we moving?</h2>
               </div>
               <div className="space-y-2">
                 <Label>Home Size</Label>
@@ -448,7 +448,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
             <div className="space-y-6 animate-fade-in">
               <div className="flex items-center gap-3 mb-4">
                 <div className="bg-accent/10 p-2 rounded-lg text-accent"><Sparkles className="h-5 w-5" /></div>
-                <h3 className="text-xl font-bold">Premium Add-ons</h3>
+                <h2 className="text-xl font-bold">Premium Add-ons</h2>
               </div>
               <p className="text-sm text-muted-foreground mb-6">Select additional services to make your move completely stress-free.</p>
               
@@ -488,7 +488,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
             <div className="space-y-6 animate-fade-in">
               <div className="flex items-center gap-3 mb-8">
                 <div className="bg-primary/10 p-2 rounded-lg text-primary"><User className="h-5 w-5" /></div>
-                <h3 className="text-xl font-bold">Who should we contact?</h3>
+                <h2 className="text-xl font-bold">Who should we contact?</h2>
               </div>
               
               <div className="grid md:grid-cols-2 gap-6">
@@ -536,7 +536,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
                 <div className="pt-6 border-t border-gray-100 space-y-4">
                   <div className="flex items-center gap-2 text-accent">
                     <Lock className="h-4 w-4" />
-                    <h4 className="text-sm font-black uppercase tracking-widest">Create Secure Account</h4>
+                    <h3 className="text-sm font-black uppercase tracking-widest">Create Secure Account</h3>
                   </div>
                   <p className="text-xs text-muted-foreground">Please create a password to track your quote and manage your move.</p>
                   <div className="space-y-2">
@@ -580,7 +580,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
               <div className="flex items-center justify-between gap-3 mb-8">
                 <div className="flex items-center gap-3">
                   <div className="bg-primary/10 p-2 rounded-lg text-primary"><Package className="h-5 w-5" /></div>
-                  <h3 className="text-xl font-bold">Review Details</h3>
+                  <h2 className="text-xl font-bold">Review Details</h2>
                 </div>
                 <div className="text-right bg-accent/10 border border-accent/20 px-4 py-2 rounded-xl">
                   <p className="text-[10px] font-black uppercase tracking-widest text-accent">Instant Estimate</p>

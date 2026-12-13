@@ -12,7 +12,7 @@ export function QuickContact() {
     <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2 print:hidden">
       <a
         href={`tel:${SITE_PHONE}`}
-        className="inline-flex items-center gap-2 rounded-full bg-accent px-5 h-12 text-sm font-black uppercase tracking-widest text-white shadow-xl shadow-accent/30 hover:bg-accent/90 sm:hidden"
+        className="inline-flex items-center gap-2 rounded-full bg-accent px-5 h-12 text-sm font-black uppercase tracking-widest text-slate-950 shadow-xl shadow-accent/30 hover:bg-accent/90 sm:hidden"
         aria-label="Call Wont Stop Moving"
       >
         <Phone className="h-4 w-4" /> Call

@@ -73,7 +73,7 @@ export const organizationJsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
-      '@type': 'MovingCompany',
+      '@type': 'Organization',
       '@id': `${SITE_URL}/#company`,
       name: SITE_NAME,
       url: SITE_URL,
@@ -85,8 +85,6 @@ export const organizationJsonLd = {
         { '@type': 'Place', name: 'Puerto Rico' },
         { '@type': 'Country', name: 'Canada' },
       ],
-      paymentAccepted: 'Credit card',
-      priceRange: '$$',
     },
     { '@type': 'WebSite', '@id': `${SITE_URL}/#site`, url: SITE_URL, name: SITE_NAME, publisher: { '@id': `${SITE_URL}/#company` } },
   ],
@@ -113,7 +111,6 @@ export function serviceJsonLd(slug: string, area?: string) {
     name: s ? s.name : 'Moving services',
     description: s?.description || DEFAULT_DESCRIPTION,
     url: `${SITE_URL}/services/${slug}`,
-    provider: { '@id': `${SITE_URL}/#company` },
     areaServed: area || 'United States, Puerto Rico and Canada',
   };
 }

@@ -29,12 +29,12 @@ export default async function CityPage({ params }: { params: Promise<{ stateSlug
             </Link>
 
             <div className="text-center space-y-6 animate-fade-in">
-              <div className="inline-flex items-center gap-2 bg-accent/10 text-accent px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest">
+              <div className="inline-flex items-center gap-2 bg-accent/10 text-orange-800 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest">
                 <MapPin className="h-3 w-3 fill-current" />
                 Local Movers
               </div>
               <h1 className="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-black text-primary uppercase tracking-tighter leading-[0.9] break-words">
-                {cityName}, <br className="sm:hidden" /> <span className="text-accent">{stateName}</span>
+                {cityName}, <br className="sm:hidden" /> <span className="text-orange-800">{stateName}</span>
               </h1>
               <p className="text-xl md:text-2xl font-bold text-primary/80 max-w-2xl mx-auto leading-relaxed">
                 Proudly servicing {cityName} and the surrounding areas.
@@ -47,7 +47,7 @@ export default async function CityPage({ params }: { params: Promise<{ stateSlug
                   <Truck className="h-10 w-10" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-2xl font-black text-primary uppercase">Ready to Move?</h3>
+                  <h2 className="text-2xl font-black text-primary uppercase">Ready to Move?</h2>
                   <p className="text-muted-foreground text-sm leading-relaxed text-balance">Compare {cityName} providers and book your moving date online.</p>
                 </div>
                 <Button asChild className="w-full bg-primary hover:bg-primary/90 h-14 rounded-xl text-lg font-bold">
@@ -60,10 +60,10 @@ export default async function CityPage({ params }: { params: Promise<{ stateSlug
                   <ShieldCheck className="h-10 w-10" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-2xl font-black text-primary uppercase">Need a Price?</h3>
+                  <h2 className="text-2xl font-black text-primary uppercase">Need a Price?</h2>
                   <p className="text-muted-foreground text-sm leading-relaxed text-balance">Get an estimate for your {cityName} move in minutes.</p>
                 </div>
-                <Button asChild className="w-full bg-accent hover:bg-accent/90 h-14 rounded-xl text-lg font-bold">
+                <Button asChild className="w-full bg-accent text-slate-950 hover:bg-accent/90 h-14 rounded-xl text-lg font-bold">
                   <Link href="/quote">Request Quote</Link>
                 </Button>
               </div>
@@ -73,17 +73,17 @@ export default async function CityPage({ params }: { params: Promise<{ stateSlug
               <div className="relative z-10 grid md:grid-cols-3 gap-12 text-center">
                 <div className="space-y-2">
                   <Clock className="h-8 w-8 text-accent mx-auto mb-4" />
-                  <h4 className="text-2xl font-black uppercase">24/7</h4>
+                  <p className="text-2xl font-black uppercase">24/7</p>
                   <p className="text-xs font-bold uppercase tracking-widest opacity-60">Online Booking</p>
                 </div>
                 <div className="space-y-2">
                   <MapPin className="h-8 w-8 text-accent mx-auto mb-4" />
-                  <h4 className="text-2xl font-black uppercase">Status</h4>
+                  <p className="text-2xl font-black uppercase">Status</p>
                   <p className="text-xs font-bold uppercase tracking-widest opacity-60">Updates In Your Dashboard</p>
                 </div>
                 <div className="space-y-2">
                   <ShieldCheck className="h-8 w-8 text-accent mx-auto mb-4" />
-                  <h4 className="text-2xl font-black uppercase">Quote</h4>
+                  <p className="text-2xl font-black uppercase">Quote</p>
                   <p className="text-xs font-bold uppercase tracking-widest opacity-60">Review Your Price Before Booking</p>
                 </div>
               </div>

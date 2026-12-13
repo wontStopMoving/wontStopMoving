@@ -38,8 +38,8 @@ export default async function Layout({ children, params }: { children: React.Rea
         data={{
           '@context': 'https://schema.org',
           '@type': 'Service',
-          name: `Moving services in ${place.city}, ${place.state}`,
-          serviceType: 'Moving',
+          name: `Find and book movers in ${place.city}, ${place.state}`,
+          serviceType: 'Moving services marketplace',
           url: `${SITE_URL}${path}`,
           provider: { '@id': `${SITE_URL}/#company` },
           areaServed: { '@type': 'City', name: place.city, containedInPlace: { '@type': 'State', name: place.state } },
