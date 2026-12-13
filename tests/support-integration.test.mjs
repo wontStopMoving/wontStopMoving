@@ -79,6 +79,59 @@ before(async () => {
 });
 after(async () => { await deleteApp(app); await deleteAdmin(adminApp); });
 
+test('only admins can restore a spam call and look up its caller information', async () => {
+  const endpoint = `${base}/api/admin/phone`;
+  const phone = '+14155550188';
+  const itemId = 'test-spam-call';
+  const callRef = db.doc(`phoneInbox/${itemId}`);
+  const blockRef = db.doc('phoneBlocklist/4155550188');
+  const contactRef = db.doc('users/test-phone-caller');
+  await Promise.all([
+    callRef.set({ kind: 'call', status: 'likely_spam', phone, callerName: 'Fixture Caller ID', createdAt: new Date() }),
+    blockRef.set({ phone }),
+    contactRef.set({ role: 'customer', name: 'Fixture Contact', phone }),
+  ]);
+  const restore = token => {
+    const request = json({ action: 'restore-spam', itemId });
+    if (token) request.headers.Authorization = `Bearer ${token}`;
+    return fetch(endpoint, request);
+  };
+  const lookup = token => fetch(`${endpoint}?itemId=${itemId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const adminHeaders = { Authorization: `Bearer ${adminToken}` };
+
+  try {
+    assert.equal((await restore()).status, 401);
+    assert.equal((await restore(customerToken)).status, 403);
+    assert.equal((await lookup(customerToken)).status, 403);
+
+    const details = await lookup(adminToken);
+    assert.equal(details.status, 200);
+    assert.equal(details.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await details.json(), {
+      account: { role: 'customer', name: 'Fixture Contact' },
+      callerName: 'Fixture Caller ID',
+    });
+    assert.equal((await restore(adminToken)).status, 200);
+    const first = (await callRef.get()).data();
+    assert.equal(first.status, 'likely_spam');
+    assert.ok(first.spamRestoredBy);
+    assert.equal((await restore(adminToken)).status, 200);
+    assert.ok(first.spamRestoredAt.isEqual((await callRef.get()).data().spamRestoredAt));
+
+    const { items } = await (await fetch(endpoint, { headers: adminHeaders })).json();
+    const restored = items.find(item => item.id === itemId);
+    assert.equal(restored.spamRestored, true);
+    assert.equal(restored.blocked, true);
+
+    await callRef.update({ status: 'answered' });
+    assert.equal((await restore(adminToken)).status, 409);
+  } finally {
+    await Promise.all([callRef.delete(), blockRef.delete(), contactRef.delete()]);
+  }
+});
+
 test('marketplace pricing floor, city routes and direct-booking pages stay consistent', async () => {
   assert.equal(validProviderPricing(45,2), true);
   for (const [rate,hours] of [[44.99,2],[45,1],[45,2.5],[NaN,2],[Infinity,2],[45.001,2]]) assert.equal(validProviderPricing(rate,hours), false);

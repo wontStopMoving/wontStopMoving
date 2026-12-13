@@ -101,6 +101,33 @@ test('admin dashboard keeps sidebar scroll and highlights the current page @mobi
   await expect(nav.getByRole('link', { name: 'Applications', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
+test('admin can inspect caller information and restore a spam call @mobile', async ({ page, isMobile }) => {
+  const callId = `fixture-spam-${randomUUID()}`;
+  const contactId = `fixture-contact-${randomUUID()}`;
+  const line = isMobile ? '0189' : '0187';
+  const phone = `+1415555${line}`;
+  await signInPortal(page, 'admin', db => Promise.all([
+    db.doc(`phoneInbox/${callId}`).set({ kind: 'call', phone, status: 'likely_spam', createdAt: new Date() }),
+    db.doc(`users/${contactId}`).set({ role: 'customer', name: 'Fixture Caller', phone }),
+  ]));
+  await page.goto('/dashboard/admin/phone');
+  const number = page.getByRole('button', { name: `(415) 555-${line}`, exact: true });
+  await page.getByRole('button', { name: /Spam & blocked \([1-9]/ }).click();
+  await number.click();
+  const dialog = page.getByRole('dialog', { name: 'Caller information' });
+  await expect(dialog.getByText('Fixture Caller · customer')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(number).toBeFocused();
+
+  const row = page.getByRole('article').filter({ has: number });
+  await row.getByRole('button', { name: 'Remove from spam' }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: /^Call back \(/ }).click();
+  await expect(row.getByText('Restored: call back')).toBeVisible();
+  await page.reload();
+  await expect(row.getByText('Restored: call back')).toBeVisible();
+});
+
 test('admin can confirm a state filing without leaving mover outreach @mobile', async ({ page, isMobile }) => {
   await signInPortal(page, 'admin');
   await page.route('**/api/admin/site-audit/prospects?*', route => route.fulfill({ json: {
