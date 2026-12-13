@@ -3,6 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { errorResponse, HttpError, isId, readJson, requireRole } from '@/lib/server/auth';
 import { markLeadContacted } from '@/lib/server/leads';
+import { addStaffNote, mergeStaffNotes, readStaffNotes } from '@/lib/server/lead-staff-notes';
 import { MOVE_PRICING } from '@/lib/pricing';
 import { classifyChannel } from '@/lib/attribution';
 
@@ -21,6 +22,8 @@ export async function GET(req: Request) {
     const docs = snap.docs.filter(d => !d.data().isCustomQuote);
     const repIds = [...new Set(docs.map(d => d.data().assignedTo).filter((v): v is string => typeof v === 'string' && isId(v)))];
     const reps = Object.fromEntries(await Promise.all(repIds.map(async id => [id, ((await db.doc(`users/${id}`).get()).data()?.name as string) || 'Rep'])));
+    // Staff notes are server-only; older notes may still sit on the quote until migrated.
+    const staffNotes = await readStaffNotes(db, docs.map(d => d.id));
 
     const leads = docs.map(d => {
       const q = d.data();
@@ -40,7 +43,7 @@ export async function GET(req: Request) {
           utmSource: q.leadSource?.utmSource || null, utmMedium: q.leadSource?.utmMedium || null, utmCampaign: q.leadSource?.utmCampaign || null,
           refCode: q.leadSource?.refCode || null, pagesVisited: Array.isArray(q.leadSource?.pagesVisited) ? q.leadSource.pagesVisited.slice(-25) : [],
         },
-        notes: (Array.isArray(q.leadNotes) ? q.leadNotes : []).map((n: any) => ({ text: String(n.text || ''), byName: String(n.byName || 'Staff'), at: Number(n.at || 0) })),
+        notes: mergeStaffNotes(staffNotes[d.id], q.leadNotes).map(n => ({ text: n.text, byName: n.byName, at: n.at })),
         followUpStep: Number(q.followUpStep || 0), followUpsStopped: q.followUpsStopped === true ? (q.followUpsStoppedReason || 'stopped') : null,
       };
     });
@@ -95,11 +98,11 @@ export async function POST(req: Request) {
         await ref.update({ leadStatus: 'lost', lostReason: reason, lostBy: user.uid, lostAt: FieldValue.serverTimestamp() });
         break;
       case 'note': {
-        // Shared call notes on a lead (#122).
+        // Shared call notes on a lead (#122). Staff-only: never on the customer's quote.
         const note = typeof text === 'string' ? text.trim() : '';
         if (!note || note.length > 2000) throw new HttpError(400, 'Write a note up to 2,000 characters.');
         const byName = ((await db.doc(`users/${user.uid}`).get()).data()?.name as string) || user.email || 'Staff';
-        await ref.update({ leadNotes: FieldValue.arrayUnion({ text: note, by: user.uid, byName, at: Date.now() }) });
+        await addStaffNote(db, id, { text: note, by: user.uid, byName, at: Date.now() });
         break;
       }
       case 'reopen':

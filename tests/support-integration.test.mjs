@@ -713,8 +713,26 @@ test('new quotes alert the team once; the lead inbox tracks contact, loss and re
 
   // Logging a playbook call about a lead marks it contacted.
   await db.doc('quotes/test-lead-2').set({ customerId: uid, status: 'new', name: 'Second Lead', phone: '555-0102', moveSize: 'studio', estimatedTotal: 825, createdAt: Timestamp.now() });
-  await fetch(`${base}/api/sales/calls`, authorized(adminToken, { action: 'log', callType: 'web-lead', service: 'residential', disposition: 'booked', customerName: 'Second Lead', customerPhone: '555-0102', leadId: 'test-lead-2' }));
+  await fetch(`${base}/api/sales/calls`, authorized(adminToken, { action: 'log', callType: 'web-lead', service: 'residential', disposition: 'booked', customerName: 'Second Lead', customerPhone: '555-0102', leadId: 'test-lead-2', notes: 'Prefers mornings' }));
   assert.equal((await inbox()).leads.find(l => l.id === 'test-lead-2').status, 'contacted');
+
+  // Staff notes stay off the customer's quote (staff-only leadStaffNotes) but show in the inbox.
+  assert.equal((await leadAction({ action: 'note', id: 'test-lead-1', text: 'Internal: price sensitive' })).status, 200);
+  assert.equal((await db.doc('quotes/test-lead-1').get()).data().leadNotes, undefined);
+  assert.deepEqual((await db.doc('leadStaffNotes/test-lead-1').get()).data().notes.map(n => n.text), ['Internal: price sensitive']);
+  assert.deepEqual((await inbox()).leads.find(l => l.id === 'test-lead-1').notes.map(n => n.text), ['Internal: price sensitive']);
+  assert.equal((await db.doc('quotes/test-lead-2').get()).data().leadNotes, undefined);
+  assert.match((await db.doc('leadStaffNotes/test-lead-2').get()).data().notes[0].text, /^Call \(.*Prefers mornings/);
+
+  // Legacy notes still on a quote show in the inbox, and the migration moves them off it.
+  await db.doc('quotes/test-lead-1').update({ leadNotes: [{ text: 'Old note', by: 'someone', byName: 'Old Rep', at: 1 }] });
+  assert.deepEqual((await inbox()).leads.find(l => l.id === 'test-lead-1').notes.map(n => n.text), ['Old note', 'Internal: price sensitive']);
+  const { migrateLegacyLeadNotes } = await import('../src/lib/server/lead-staff-notes.ts');
+  assert.deepEqual(await migrateLegacyLeadNotes(db, { dryRun: true }), { quotes: 1, notes: 1, moved: 0, dryRun: true });
+  assert.equal((await migrateLegacyLeadNotes(db)).moved, 1);
+  assert.equal((await db.doc('quotes/test-lead-1').get()).data().leadNotes, undefined);
+  assert.deepEqual((await db.doc('leadStaffNotes/test-lead-1').get()).data().notes.map(n => n.text), ['Old note', 'Internal: price sensitive']);
+  assert.equal((await migrateLegacyLeadNotes(db)).quotes, 0);
 });
 
 test('quote follow-ups go out at 1, 3 and 7 days, never in a burst, and stop when they should', () => {
