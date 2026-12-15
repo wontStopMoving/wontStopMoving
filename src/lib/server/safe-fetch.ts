@@ -9,19 +9,40 @@ import { isIP } from 'node:net';
 const MAX_BYTES = 600_000;
 const SOCIAL_HOST = /^(facebook\.com|fb\.com|instagram\.com|tiktok\.com|youtube\.com|youtu\.be|linkedin\.com|x\.com|twitter\.com|yelp\.com|google\.com|g\.page|nextdoor\.com|bbb\.org|thumbtack\.com|angi\.com|angieslist\.com|homeadvisor\.com|threads\.(net|com)|pinterest\.[a-z.]+|reddit\.com|discord\.gg|discord\.com|bsky\.app|mastodon\.[a-z]+|mstdn\.[a-z]+|fosstodon\.org|mas\.to|medium\.com|github\.com)$/i;
 
+/**
+ * True for any address a server-side fetch must not reach: private, loopback,
+ * link-local (including cloud metadata), carrier-grade NAT, benchmarking,
+ * multicast and reserved ranges, and IPv6 forms that embed an IPv4 address.
+ * Anything that is not a valid IP address counts as private (fail closed).
+ */
 export function isPrivateAddress(ip: string): boolean {
-  if (isIP(ip) === 6) {
-    const v = ip.toLowerCase();
-    if (v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80')) return true;
-    const mapped = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-    return mapped ? isPrivateAddress(mapped[1]) : false;
+  const kind = isIP(ip);
+  if (kind === 6) {
+    const v = ip.toLowerCase().replace(/%.*$/, '');
+    if (v === '::1' || v === '::') return true;
+    const first = parseInt(v.split(':')[0] || '0', 16);
+    // fc00::/7 unique local, fe80::/10 link-local, fec0::/10 site-local, ff00::/8 multicast.
+    if ((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xffc0) === 0xfec0 || (first & 0xff00) === 0xff00) return true;
+    // An embedded IPv4 address: mapped (::ffff:a.b.c.d or ::ffff:7f00:1), compatible (::a.b.c.d) or NAT64 (64:ff9b::).
+    const embedded = /^(?:::ffff:|::|64:ff9b::)(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(v);
+    if (embedded) {
+      const v4 = embedded[1] ?? [parseInt(embedded[2], 16) >> 8, parseInt(embedded[2], 16) & 255, parseInt(embedded[3], 16) >> 8, parseInt(embedded[3], 16) & 255].join('.');
+      return isPrivateAddress(v4);
+    }
+    return false;
   }
+  if (kind !== 4) return true;
   const [a, b] = ip.split('.').map(Number);
   return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 198 && (b === 18 || b === 19)) || a >= 224;
 }
 
-async function assertPublicUrl(raw: string): Promise<URL> {
+/**
+ * Throws unless the address is plain http(s) on a normal port and every IP
+ * its hostname resolves to is public. Call it again for each redirect hop.
+ */
+export async function assertPublicUrl(raw: string): Promise<URL> {
   const url = new URL(raw);
   if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Only plain http(s) web addresses can be checked.');
   if (url.port && !['80', '443'].includes(url.port)) throw new Error('That web address uses an unusual port.');

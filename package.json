@@ -15,7 +15,8 @@
     "seed:local": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8180 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199 node scripts/seed-emulators.mjs",
     "test:ses-infrastructure": "node --test tests/ses-infrastructure.test.mjs",
     "test:ses-simulator": "node --import ./tests/register-paths.mjs scripts/run-ses-mailbox-simulator.mjs",
-    "test:smoke": "playwright test"
+    "test:smoke": "playwright test",
+    "test:security": "node --import ./tests/register-paths.mjs --test tests/ssrf-guard.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1173.0",
@@ -83,6 +84,7 @@
     "@types/react-dom": "^19.2.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
+    "fast-check": "4.11.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^3.4.1",
     "typescript": "^5",
