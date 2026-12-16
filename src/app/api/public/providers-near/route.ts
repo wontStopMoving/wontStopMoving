@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { distanceBetween, geohashQueryBounds } from 'geofire-common';
+import { geohashQueryBounds } from 'geofire-common';
+import { PUBLIC_CELL_MARGIN_M, providerDistance } from '@/lib/server/mover-coverage';
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { geocodeSearch } from '@/lib/server/geocode';
@@ -15,7 +16,7 @@ import { allow, clientIp } from '@/lib/server/rate-limit';
 export async function GET(req: Request) {
   if (!allow(`providers-near:${clientIp(req)}`, 30, 60_000)) return NextResponse.json({ error: 'Too many searches. Try again in a minute.' }, { status: 429 });
   const p = new URL(req.url).searchParams;
-  const miles = Math.min(Math.max(Number(p.get('miles')) || 50, 5), 200);
+  const miles = Math.round(Math.min(Math.max(Number(p.get('miles')) || 50, 5), 200));
   let center: [number, number] | null = null, cityKey: string | null = null, place: string | null = null;
   const q = (p.get('q') || p.get('zip') || '').trim();
   if (q) {
@@ -29,13 +30,13 @@ export async function GET(req: Request) {
   }
   try {
     const db = adminDb(), approved = db.collection('providers').where('status', '==', 'approved');
-    const queries = geohashQueryBounds(center, miles * 1609.344).map(([start, end]) => approved.orderBy('geohash').startAt(start).endAt(end).get());
+    const queries = geohashQueryBounds(center, miles * 1609.344 + PUBLIC_CELL_MARGIN_M).map(([start, end]) => approved.orderBy('geohash').startAt(start).endAt(end).get());
     if (cityKey) queries.push(approved.where('serviceAreaCities', 'array-contains', cityKey).get());
     const docs = new Map<string, QueryDocumentSnapshot>();
     for (const snap of await Promise.all(queries)) for (const d of snap.docs) docs.set(d.id, d);
     const matches = [...docs.values()].flatMap(d => {
-      const x = d.data(), loc = x.location as { lat?: number; lng?: number } | undefined;
-      const distance = typeof loc?.lat === 'number' && typeof loc?.lng === 'number' ? distanceBetween(center!, [loc.lat, loc.lng]) * 0.621371 : null;
+      // Measured to the provider's public grid cell, never their saved GPS point.
+      const x = d.data(), distance = providerDistance(center, x.location);
       const servesCity = !!cityKey && Array.isArray(x.serviceAreaCities) && x.serviceAreaCities.includes(cityKey);
       return servesCity || (distance !== null && distance <= miles) ? [{ d, x, distance }] : [];
     });
@@ -45,7 +46,7 @@ export async function GET(req: Request) {
       services: Array.isArray(x.services) ? x.services.filter((s: unknown) => typeof s === 'string').slice(0, 12) : [],
       rating: typeof x.rating === 'number' ? x.rating : 0, reviewCount: typeof x.reviewCount === 'number' ? x.reviewCount : 0,
       hourlyRate: typeof x.hourlyRate === 'number' ? x.hourlyRate : null, verified: x.onboarding?.insuranceUploaded === true,
-      distance: distance === null ? null : Math.round(distance * 10) / 10,
+      distance: distance === null ? null : Math.round(distance),
     }))));
     const providers = ranked.map(({ rank, ...r }) => ({ ...r, jobsCompleted: rank.jobsCompleted }));
     return NextResponse.json({ providers, place, miles }, { headers: { 'Cache-Control': 'no-store' } });
