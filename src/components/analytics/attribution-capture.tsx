@@ -34,7 +34,7 @@ export function AttributionCapture() {
       try { referrerHost = document.referrer ? new URL(document.referrer).hostname : ''; } catch { /* no referrer */ }
       const incoming = cleanLeadSource({
         utmSource: params.get('utm_source'), utmMedium: params.get('utm_medium'), utmCampaign: params.get('utm_campaign'),
-        referrerHost: referrerHost && !referrerHost.endsWith('wontstopmoving.com') && referrerHost !== window.location.hostname ? referrerHost : undefined,
+        referrerHost: referrerHost && referrerHost !== 'wontstopmoving.com' && !referrerHost.endsWith('.wontstopmoving.com') && referrerHost !== window.location.hostname ? referrerHost : undefined,
         landingPath: window.location.pathname, refCode: refCode || undefined, firstSeenAt: Date.now(),
       });
       const existing = readLeadSource();
