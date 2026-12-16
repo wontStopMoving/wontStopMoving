@@ -6,7 +6,7 @@ import { stripe } from "@/lib/stripe";
 import { calculateMoveTotal, isMoveTier } from "@/lib/pricing";
 import { zipRoadMiles } from "@/lib/server/distance";
 import { adminDb } from "@/lib/server/firebase-admin";
-import { errorResponse, HttpError, isId, readJson, requireRole, requireStripe, siteOrigin } from "@/lib/server/auth";
+import { errorResponse, getRole, HttpError, isId, readJson, requireRole, requireStripe, siteOrigin } from "@/lib/server/auth";
 import { requireCurrentTerms, bookingTermsAcceptance } from '@/lib/server/terms';
 import { TERMS_VERSION } from '@/lib/terms';
 import { customQuoteSchema } from '@/lib/custom-quotes';
@@ -17,8 +17,19 @@ import { applyCredit, getWallet, releaseCheckoutCredit } from '@/lib/server/rewa
  * Pays for a quote. The move size, add-ons and discounts are read from the
  * customer's own quote on the server, and the total is calculated here.
  */
-/** An admin-set price (#127) already reflects any discount staff agreed to. */
-const adjustedCandidate = (q: { adjustedTotal?: unknown }) => typeof q.adjustedTotal === 'number' && q.adjustedTotal > 0;
+/**
+ * An admin-set price (#127), which already reflects any discount staff agreed to.
+ * Honored only when it carries the record /api/admin/quotes writes: adjustedBy is a
+ * current admin and the latest price adjustment by them set this exact total.
+ * Anything else is ignored and the price is calculated.
+ */
+async function adminSetTotal(q: FirebaseFirestore.DocumentData): Promise<number | null> {
+  if (q.isCustomQuote || typeof q.adjustedTotal !== 'number' || !(q.adjustedTotal > 0)) return null;
+  if (!isId(q.adjustedBy) || !Array.isArray(q.adjustments)) return null;
+  const last: { by?: unknown; to?: unknown } | undefined = [...q.adjustments].reverse().find((a: { type?: unknown } | null) => a?.type === 'price');
+  if (!last || last.by !== q.adjustedBy || last.to !== q.adjustedTotal) return null;
+  return (await getRole(q.adjustedBy)) === 'admin' ? q.adjustedTotal : null;
+}
 
 export async function POST(req: Request) {
   try {
@@ -48,11 +59,11 @@ export async function POST(req: Request) {
       .filter(([, active]) => active)
       .map(([key]) => key);
     // Student, military and senior discounts apply only once staff have verified proof.
-    const discount = q.isCustomQuote || adjustedCandidate(q)
+    // An admin-set price (#127) replaces the calculated one for standard quotes.
+    const adjusted = await adminSetTotal(q);
+    const discount = q.isCustomQuote || adjusted !== null
       ? { blocked: false as const, applyDiscount: false }
       : checkoutDiscountDecision({ claimed: claimedDiscountTypes(details), verification: await getDiscountVerification(user.uid), acceptFullPrice: body.acceptFullPrice === true });
-    // An admin-set price (#127) replaces the calculated one for standard quotes.
-    const adjusted = !q.isCustomQuote && typeof q.adjustedTotal === 'number' && q.adjustedTotal > 0 ? q.adjustedTotal : null;
     const total = q.isCustomQuote ? q.pricing.total : adjusted ?? calculateMoveTotal(moveSize, addOns, {
       isStudent: !discount.blocked && discount.applyDiscount,
       // Service tier the customer chose (#144); anything unknown prices as standard.
