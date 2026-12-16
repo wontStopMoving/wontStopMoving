@@ -241,6 +241,13 @@ test('quotes: only for yourself, starting as new; no reassigning or status chang
     await assertFails(updateDoc(doc(as('cust'), 'quotes/q1'), change));
     await assertFails(setDoc(doc(as('cust'), 'quotes/q-new'), { customerId: 'cust', status: 'new', ...change }));
   }
+  // Staff and admin-pricing fields can't be set on create either (#127 prices are admin-only).
+  const fresh = () => ({ customerId: 'cust', status: 'new', moveSize: '4br+', termsAcceptance: termsAcceptance('cust', 'quote', serverTimestamp()) });
+  await assertSucceeds(setDoc(doc(as('cust'), 'quotes/q-fresh'), { ...fresh(), referralCode: 'ABCD2345', leadSource: { utmSource: 'x' } }));
+  for (const change of [{ adjustedTotal: 1 }, { adjustedBy: 'boss' }, { adjustedAt: serverTimestamp() }, { adjustments: [{ type: 'price', by: 'boss', to: 1 }] }, { leadStatus: 'booked' }, { assignedTo: 'cust' }, { followUpToken: 'x' }, { followUpsStopped: true }]) {
+    await assertFails(setDoc(doc(as('cust'), 'quotes/q-staff'), { ...fresh(), ...change }));
+  }
+  await assertSucceeds(setDoc(doc(as('boss'), 'quotes/q-admin'), { customerId: 'cust', status: 'new', adjustedTotal: 900, adjustedBy: 'boss' }));
 });
 
 test('customer quotes reject missing or forged agreement metadata and preserve acceptance on edits', async () => {

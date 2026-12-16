@@ -186,6 +186,11 @@ service cloud.firestore {
     function quotePaymentFields() {
       return ['checkoutSessionId', 'paymentStatus', 'paymentFailedAt', 'bookingTermsAcceptance'];
     }
+    // Written only by staff and the server (lead handling, follow-ups, admin pricing #127).
+    // Customers can't set them when they create a quote, just as they can't change them later.
+    function quoteStaffFields() {
+      return ['leadStatus', 'assignedTo', 'assignedAt', 'firstContactAt', 'lastContactAt', 'lostReason', 'lostBy', 'lostAt', 'leadNotifiedAt', 'followUpStep', 'followUpSentAt', 'followUpToken', 'followUpsStopped', 'followUpsStoppedReason', 'followUpsStoppedAt', 'leadNotes', 'adjustedTotal', 'adjustedBy', 'adjustedAt', 'adjustments'];
+    }
     match /quotes/{id} {
       allow read: if (isSignedIn() && resource.data.customerId == request.auth.uid) || isAdmin();
       // Quotes come from signed-in customers, for themselves, starting as 'new'.
@@ -193,7 +198,8 @@ service cloud.firestore {
         request.resource.data.customerId == request.auth.uid &&
         request.resource.data.status == 'new' &&
         acceptedCurrentTerms(request.resource.data.get('termsAcceptance', {}), 'quote') &&
-        !request.resource.data.keys().hasAny(quotePaymentFields())));
+        !request.resource.data.keys().hasAny(quotePaymentFields()) &&
+        !request.resource.data.keys().hasAny(quoteStaffFields())));
       // Customers may edit their quote's details, but not reassign it or change its status.
       allow update: if (!resource.data.get('isCustomQuote', false) || (isAdmin() && changedOnly(['status']))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isCustomQuote', 'pricing', 'expiresAt', 'createdBy', 'openedAt', 'termsAcceptance', 'bookingTermsAcceptance']) && (isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['customerId', 'status', 'checkoutSessionId', 'paymentStatus', 'paymentFailedAt', 'leadStatus', 'assignedTo', 'assignedAt', 'firstContactAt', 'lastContactAt', 'lostReason', 'lostBy', 'lostAt', 'leadNotifiedAt', 'followUpStep', 'followUpSentAt', 'followUpToken', 'followUpsStopped', 'followUpsStoppedReason', 'followUpsStoppedAt', 'leadSource', 'referralCode', 'leadNotes', 'adjustedTotal', 'adjustedBy', 'adjustedAt', 'adjustments'])));
