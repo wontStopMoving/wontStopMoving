@@ -1,3 +1,4 @@
+import { JsonLd } from '@/components/seo/json-ld';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -47,7 +48,7 @@ export default async function MovingCostCity({ params }: Params) {
 
   return (
     <PublicLayout>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      <JsonLd data={jsonLd} />
       <section className="bg-primary pt-32 sm:pt-36 pb-10 text-white">
         <div className="max-w-4xl mx-auto px-4 space-y-4">
           <Link href="/moving-cost" className="text-sm font-bold text-white/70 hover:text-white">← Moving costs by city</Link>

@@ -48,9 +48,10 @@ export function cleanMoveDetails(raw: Record<string, unknown>): { ok: true; data
     const v = raw.hoursReserved;
     if (v === null || v === '') data.hoursReserved = null;
     else {
-      const n = Number(v);
-      if (!Number.isFinite(n) || n <= 0 || n > 72) return { ok: false, error: 'Reserved hours must be between 0.5 and 72.' };
-      data.hoursReserved = Math.round(n * 2) / 2;
+      // Rounded to the half hour first, so a tiny value can't be stored as zero hours.
+      const n = Math.round(Number(v) * 2) / 2;
+      if (!Number.isFinite(n) || n < 0.5 || n > 72) return { ok: false, error: 'Reserved hours must be between 0.5 and 72.' };
+      data.hoursReserved = n;
     }
   }
   if ('specialItems' in raw) data.specialItems = s(raw.specialItems, 1000);

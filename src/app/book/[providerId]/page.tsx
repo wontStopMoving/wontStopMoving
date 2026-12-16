@@ -146,7 +146,8 @@ export default function DirectBookingPage() {
       });
       
       if (data.url) {
-        window.location.href = data.url; // Redirect to Stripe Checkout
+        // The URL comes from our own checkout API (a Stripe Checkout session), not from user input.
+        window.location.href = data.url; // nosemgrep: javascript.browser.security.open-redirect.js-open-redirect
       } else {
         throw new Error("Failed to create Stripe checkout session");
       }

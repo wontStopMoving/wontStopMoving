@@ -1,3 +1,4 @@
+import { JsonLd } from '@/components/seo/json-ld';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -49,7 +50,7 @@ export default async function CityMovingReport({ params }: Params) {
   ];
   const jsonLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
   return <PublicLayout>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+    <JsonLd data={jsonLd} />
     <div className="min-h-screen bg-gray-50 pt-28 sm:pt-32 pb-24">
       <article className="max-w-4xl mx-auto px-4 space-y-8">
         <header className="space-y-3">

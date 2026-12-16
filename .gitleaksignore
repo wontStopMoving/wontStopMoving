@@ -1,0 +1,6 @@
+# Reviewed false positives (2026-12-16): test-only placeholder secrets and the
+# public Firebase web API key, which ships to every browser by design.
+cd39d5951b9215ab83e11cf7752924554cdf386b:tests/support-integration.test.mjs:generic-api-key:1152
+27b13af2462ea9d00c10dc619841bdb5b2c97d21:tests/support-integration.test.mjs:generic-api-key:1152
+1aca142e71b6789eeca26defdb474b9382779693:tests/run-support-integration.mjs:generic-api-key:12
+2ad5a0eb758a32f0f79336939c2f5d56a5874990:src/firebase/config.ts:gcp-api-key:4
