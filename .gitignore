@@ -52,4 +52,5 @@ firestore-debug.log
 # Playwright
 /test-results/
 /playwright-report/
+/zap-report/
 /blob-report/
