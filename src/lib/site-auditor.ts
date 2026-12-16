@@ -3,6 +3,9 @@
  * Live public website scanner used by /api/admin/site-audit and /api/public/site-audit.
  */
 
+import { isIP } from 'node:net';
+import { assertPublicUrl, isPrivateAddress } from '@/lib/server/safe-fetch';
+
 export type AuditPillarKey = 'conversion' | 'trust' | 'seo' | 'ai';
 export type AuditImpact = 'High' | 'Medium' | 'Low';
 
@@ -84,48 +87,68 @@ export function normalizeAuditUrl(raw: string): URL {
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     throw new Error('Only http:// and https:// URLs are supported.');
   }
-  if (PRIVATE_HOST_RE.test(parsed.hostname) || parsed.hostname.endsWith('.local') || parsed.hostname.endsWith('.internal')) {
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (PRIVATE_HOST_RE.test(parsed.hostname) || parsed.hostname.endsWith('.local') || parsed.hostname.endsWith('.internal') || (isIP(host) && isPrivateAddress(host))) {
     throw new Error('Private or local network URLs cannot be scanned. Use a public domain.');
   }
   return parsed;
 }
 
-async function fetchText(url: string, timeoutMs = 7000) {
+const MAX_AUDIT_BYTES = 2_000_000;
+const MAX_REDIRECTS = 5;
+
+/**
+ * Fetches one page of the audited site. Every hop, including redirects, must
+ * resolve only to public addresses (see assertPublicUrl), and the body is
+ * capped so a huge response cannot exhaust memory.
+ */
+type FetchResult = { ok: boolean; status: number; finalUrl: string; text: string; bytes: number; ttfbMs: number; error?: string };
+
+async function fetchText(url: string, timeoutMs = 7000): Promise<FetchResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const start = Date.now();
+  const failed = (status: number, error: string): FetchResult =>
+    ({ ok: false, status, finalUrl: url, text: '', bytes: 0, ttfbMs: Date.now() - start, error });
   try {
-    const res = await fetch(url, {
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'WontStopMoving-SiteAudit/1.0 (+https://wontstopmoving.com)',
-        Accept: 'text/html,text/plain,application/xml,*/*;q=0.8',
-      },
-    });
-    const finalHost = new URL(res.url || url).hostname;
-    if (PRIVATE_HOST_RE.test(finalHost)) {
-      return { ok: false, status: 403, finalUrl: url, text: '', bytes: 0, ttfbMs: Date.now() - start, error: 'Blocked redirect to private host' };
+    let current = await assertPublicUrl(url);
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const res = await fetch(current, {
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'WontStopMoving-SiteAudit/1.0 (+https://wontstopmoving.com)',
+          Accept: 'text/html,text/plain,application/xml,*/*;q=0.8',
+        },
+      });
+      const location = res.headers.get('location');
+      if (res.status >= 300 && res.status < 400 && location) {
+        await res.body?.cancel();
+        current = await assertPublicUrl(new URL(location, current).toString());
+        continue;
+      }
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let text = '', bytes = 0;
+      while (reader) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        text += decoder.decode(value, { stream: true });
+        if (bytes > MAX_AUDIT_BYTES) { await reader.cancel(); break; }
+      }
+      return {
+        ok: res.ok,
+        status: res.status,
+        finalUrl: current.toString(),
+        text: text.slice(0, 350000),
+        bytes,
+        ttfbMs: Date.now() - start,
+      };
     }
-    const text = await res.text();
-    return {
-      ok: res.ok,
-      status: res.status,
-      finalUrl: res.url || url,
-      text: text.slice(0, 350000),
-      bytes: text.length,
-      ttfbMs: Date.now() - start,
-    };
+    return failed(0, 'Too many redirects');
   } catch (err) {
-    return {
-      ok: false,
-      status: 0,
-      finalUrl: url,
-      text: '',
-      bytes: 0,
-      ttfbMs: Date.now() - start,
-      error: err instanceof Error ? err.message : 'Request failed',
-    };
+    return failed(0, err instanceof Error ? err.message : 'Request failed');
   } finally {
     clearTimeout(timer);
   }

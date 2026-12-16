@@ -51,6 +51,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Security property tests (SSRF guards)
+        run: npm run test:security
+
       - name: Build production application
         run: npm run build
 
