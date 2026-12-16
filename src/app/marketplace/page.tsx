@@ -141,7 +141,7 @@ export default function MarketplacePage() {
                           <span className="flex items-center text-amber-500"><Star className="w-4 h-4 fill-current" /><span className="ml-1 text-slate-700">{provider.reviewCount ? `${provider.rating.toFixed(1)} (${provider.reviewCount})` : "New"}</span></span>
                           {provider.topRated && <span className="text-amber-700 font-bold border-l border-slate-300 pl-2">Top rated</span>}
                           {provider.jobsCompleted > 0 && <span className="text-slate-500 border-l border-slate-300 pl-2">{provider.jobsCompleted} jobs</span>}
-                          {provider.distance !== null && <span className="flex items-center text-slate-500 border-l border-slate-300 pl-2"><MapPin className="w-3.5 h-3.5 mr-1" />{provider.distance.toFixed(1)} mi</span>}
+                          {provider.distance !== null && <span className="flex items-center text-slate-500 border-l border-slate-300 pl-2"><MapPin className="w-3.5 h-3.5 mr-1" />{provider.distance < 1 ? 'Under 1' : provider.distance} mi</span>}
                           {provider.hourlyRate && <span className="text-slate-500 border-l border-slate-300 pl-2">${provider.hourlyRate}/hr</span>}
                         </div>
                         <p className="text-slate-600 text-sm line-clamp-3 mb-4">{provider.bio || "Independent moving professional."}</p>
