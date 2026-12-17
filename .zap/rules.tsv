@@ -9,6 +9,8 @@
 # 10055 WARN: CSP still allows 'unsafe-inline' scripts (tracked in #233).
 # 10098 INFO: /.well-known discovery files are public on purpose (CORS *).
 # 90004 INFO: COOP/COEP/CORP would break Google sign-in popups and embeds.
+# 10202 INFO: no anti-CSRF tokens needed. APIs never use cookies; each one
+#   requires a Firebase ID token in the Authorization header.
 10003	WARN	(Vulnerable JS Library)
 10009	FAIL	(In Page Banner Information Leak)
 10010	WARN	(Cookie No HttpOnly Flag)
@@ -45,5 +47,6 @@
 10113	INFO	(Verification Request Identified)
 10115	FAIL	(Script Served From Malicious Domain (polyfill))
 10116	IGNORE	(ZAP is Out of Date)
+10202	INFO	(Absence of Anti-CSRF Tokens)
 90004	INFO	(Insufficient Site Isolation Against Spectre Vulnerability)
 90022	FAIL	(Application Error Disclosure)
