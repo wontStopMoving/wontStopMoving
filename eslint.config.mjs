@@ -21,6 +21,14 @@ const config = [
       'react/no-unescaped-entities': 'warn',
       '@next/next/no-img-element': 'warn',
       'prefer-const': 'warn',
+      // Forms are submitted by JavaScript. Without method="post", a submit
+      // before the page hydrates falls back to GET and puts every field
+      // (passwords, emails, phone numbers) in the URL, browser history and
+      // server logs. Found by the ZAP baseline scan (#225).
+      'no-restricted-syntax': ['error', {
+        selector: "JSXOpeningElement[name.name='form']:not(:has(JSXAttribute[name.name='method']))",
+        message: 'Give every <form> method="post" so a submit before hydration never puts field values in the URL.',
+      }],
     },
   },
   // Config files use require() for plugins, which is the documented pattern.

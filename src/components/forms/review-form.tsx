@@ -54,7 +54,7 @@ export function ReviewForm({ jobId, onReviewSubmitted, refundEligible = false }:
         </CardDescription>
       </CardHeader>
       <CardContent className="relative z-10">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form method="post" onSubmit={handleSubmit} className="space-y-6">
             <div className="flex gap-2" role="radiogroup" aria-label="Star rating">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button key={star} type="button" role="radio" aria-checked={rating === star} aria-label={`${star} star${star === 1 ? "" : "s"}`}

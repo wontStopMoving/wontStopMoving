@@ -40,7 +40,7 @@ export function StaffAccountLookup() {
   return <main className="space-y-5 max-w-4xl">
     <h1 className="text-3xl font-bold">Look up an account</h1>
     <p className="text-sm text-muted-foreground">Find a customer or provider by phone (any format, or the last 4 digits), name, company, street address, email, or account number like WSM-48213.</p>
-    <form onSubmit={search} className="flex flex-col sm:flex-row gap-2">
+    <form method="post" onSubmit={search} className="flex flex-col sm:flex-row gap-2">
       <Input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Phone, name, address, email or WSM-#####" aria-label="Search accounts" maxLength={100} />
       <Button type="submit" disabled={busy === 'search' || q.trim().length < 2}>{busy === 'search' ? 'Searching…' : 'Search'}</Button>
     </form>

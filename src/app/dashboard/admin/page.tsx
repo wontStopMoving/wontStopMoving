@@ -413,7 +413,7 @@ function AdminDashboardContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6">
-              <form onSubmit={handleSendAnnouncement} className="space-y-4">
+              <form method="post" onSubmit={handleSendAnnouncement} className="space-y-4">
                 <Input
                   placeholder="Announcement Title"
                   value={announcementTitle}

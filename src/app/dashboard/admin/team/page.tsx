@@ -39,7 +39,7 @@ function Team() {
 
     <Card className="bg-white"><CardContent className="p-6 space-y-3">
       <h2 className="font-bold text-lg">Add an admin</h2>
-      <form className="flex flex-col sm:flex-row gap-3" onSubmit={e => { e.preventDefault(); const target = email.trim(); void act({ action: 'invite', email: target }, s => s === 'granted' ? `${target} is now an admin.` : `Invite saved. ${target} becomes an admin when they sign in with that email verified (Google sign-in counts).`).then(() => setEmail('')); }}>
+      <form method="post" className="flex flex-col sm:flex-row gap-3" onSubmit={e => { e.preventDefault(); const target = email.trim(); void act({ action: 'invite', email: target }, s => s === 'granted' ? `${target} is now an admin.` : `Invite saved. ${target} becomes an admin when they sign in with that email verified (Google sign-in counts).`).then(() => setEmail('')); }}>
         <Input type="email" required placeholder="name@example.com" value={email} onChange={e => setEmail(e.target.value)} aria-label="Email address" />
         <Button type="submit" disabled={busy}>Add admin</Button>
       </form>

@@ -1,3 +1,14 @@
+# ZAP baseline rule levels (scripts/zap-baseline.sh). FAIL fails the scan,
+# WARN is reported, INFO is listed only, IGNORE is dropped. Rules not listed
+# default to WARN. Notes on the non-obvious ones:
+# 10024 FAIL: field values in URLs. Caught forms that fell back to GET.
+# 10027 IGNORE: "suspicious comments" matches minified framework bundles.
+# 10031 INFO: React escapes attribute values; reflected query values are safe.
+# 10038 WARN: also fires on our intentional Content-Security-Policy-Report-Only
+#   header. The scan script checks the enforced CSP header itself instead.
+# 10055 WARN: CSP still allows 'unsafe-inline' scripts (tracked in #233).
+# 10098 INFO: /.well-known discovery files are public on purpose (CORS *).
+# 90004 INFO: COOP/COEP/CORP would break Google sign-in popups and embeds.
 10003	WARN	(Vulnerable JS Library)
 10009	FAIL	(In Page Banner Information Leak)
 10010	WARN	(Cookie No HttpOnly Flag)
@@ -8,13 +19,14 @@
 10020	FAIL	(Missing Anti-clickjacking Header)
 10021	FAIL	(X-Content-Type-Options Header Missing)
 10023	FAIL	(Information Disclosure - Debug Error Messages)
-10024	WARN	(Information Disclosure - Sensitive Information in URL)
+10024	FAIL	(Information Disclosure - Sensitive Information in URL)
 10027	IGNORE	(Information Disclosure - Suspicious Comments)
 10028	FAIL	(Off-site Redirect)
+10031	INFO	(User Controllable HTML Element Attribute (Potential XSS))
 10033	FAIL	(Directory Browsing)
 10036	FAIL	(Server Leaks Version Information via "Server" HTTP Response Header Field)
 10037	FAIL	(Server Leaks Information via "X-Powered-By" HTTP Response Header Field(s))
-10038	FAIL	(Content Security Policy (CSP) Header Not Set)
+10038	WARN	(Content Security Policy (CSP) Header Not Set)
 10039	FAIL	(X-Backend-Server Header Information Leak)
 10049	INFO	(Storable and Cacheable Content)
 10050	INFO	(Retrieved from Cache)
@@ -25,6 +37,7 @@
 10061	FAIL	(X-AspNet-Version Response Header)
 10063	FAIL	(Permissions Policy Header Not Set)
 10096	IGNORE	(Timestamp Disclosure)
+10098	INFO	(Cross-Domain Misconfiguration)
 10109	IGNORE	(Modern Web Application)
 10110	INFO	(Dangerous JS Functions)
 10111	INFO	(Authentication Request Identified)
@@ -32,4 +45,5 @@
 10113	INFO	(Verification Request Identified)
 10115	FAIL	(Script Served From Malicious Domain (polyfill))
 10116	IGNORE	(ZAP is Out of Date)
+90004	INFO	(Insufficient Site Isolation Against Spectre Vulnerability)
 90022	FAIL	(Application Error Disclosure)

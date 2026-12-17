@@ -72,7 +72,7 @@ export default function CancelPage() {
             <Card>
               <CardHeader><CardTitle>{user ? 'Or send a request' : 'Send a request'}</CardTitle><CardDescription>Use the email you booked with so we can find your move.</CardDescription></CardHeader>
               <CardContent>
-                <form onSubmit={submit} className="space-y-4">
+                <form method="post" onSubmit={submit} className="space-y-4">
                   <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What do you need?">
                     {([['reschedule', 'Reschedule', CalendarClock], ['cancel', 'Cancel', XCircle]] as const).map(([k, label, Icon]) => (
                       <button type="button" key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)}

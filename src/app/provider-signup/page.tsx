@@ -271,7 +271,7 @@ export default function ProviderSignUpPage() {
                   </Alert>
                 )}
                 
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+                <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-8">
                   <div className="grid sm:grid-cols-2 gap-8">
                     <div className="space-y-2">
                       <Label htmlFor="firstName" className="font-black text-[10px] uppercase tracking-[0.2em] text-slate-400">First Name</Label>

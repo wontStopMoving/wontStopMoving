@@ -98,7 +98,7 @@ function Outreach() {
 
       <section className="bg-white rounded-xl p-4 space-y-2">
         <h2 className="font-black text-primary">Add another</h2>
-        <form className="grid gap-2 sm:grid-cols-[2fr_2fr_1fr_auto]" onSubmit={e => { e.preventDefault(); void act({ action: 'add', ...custom }).then(() => setCustom({ name: '', url: '', kind: 'other' })); }}>
+        <form method="post" className="grid gap-2 sm:grid-cols-[2fr_2fr_1fr_auto]" onSubmit={e => { e.preventDefault(); void act({ action: 'add', ...custom }).then(() => setCustom({ name: '', url: '', kind: 'other' })); }}>
           <Input aria-label="Name" placeholder="Name" required minLength={2} value={custom.name} onChange={e => setCustom(c => ({ ...c, name: e.target.value }))} />
           <Input aria-label="Website" placeholder="https://…" value={custom.url} onChange={e => setCustom(c => ({ ...c, url: e.target.value }))} />
           <select aria-label="Kind" className="h-10 rounded-md border px-2 text-sm bg-white" value={custom.kind} onChange={e => setCustom(c => ({ ...c, kind: e.target.value as OutreachKind }))}>

@@ -160,7 +160,7 @@ export default function EmployeeSignUpPage() {
               <div className="h-full bg-accent w-1/3 transition-all duration-500" />
             </div>
             <CardContent className="p-6 sm:p-12">
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+              <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                 <div className="grid sm:grid-cols-2 gap-6">
                   <div className="space-y-2">
                     <Label htmlFor="firstName" className="font-bold text-xs uppercase tracking-widest text-muted-foreground">First Name</Label>

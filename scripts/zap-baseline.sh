@@ -32,6 +32,20 @@ for _ in $(seq 1 60); do
 done
 curl -sf -o /dev/null "$TARGET/terms" || { echo "Server did not start"; cat "$OUT/next.log"; exit 1; }
 
+# ZAP's CSP rule also fires on our intentional report-only header, so it can't
+# gate a missing policy. Check the enforced header directly.
+MISSING=0
+for page in / /login /book /quote /careers/apply; do
+  csp=$(curl -s -D - -o /dev/null "$TARGET$page" | tr -d '\r' | grep -i '^content-security-policy:' || true)
+  for directive in "frame-ancestors 'none'" "object-src 'none'" "base-uri 'self'" "form-action 'self'" "script-src "; do
+    if [[ "$csp" != *"$directive"* ]]; then
+      echo "::error::$page: enforced Content-Security-Policy lacks \"$directive\""
+      MISSING=1
+    fi
+  done
+done
+[ "$MISSING" -eq 0 ] || exit 1
+
 # -I: warnings don't fail the scan, only FAIL rules do. -m: spider minutes.
 set +e
 docker run --rm --network host -v "$PWD/$OUT:/zap/wrk:rw" "$ZAP_IMAGE" \

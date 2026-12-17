@@ -117,7 +117,7 @@ export function ChatInterface({ jobId, currentUserUid, currentUserName }: ChatIn
       </CardContent>
       
       <CardFooter className="p-4 bg-white border-t border-slate-100 rounded-b-xl">
-        <form onSubmit={handleSendMessage} className="flex w-full items-center gap-2">
+        <form method="post" onSubmit={handleSendMessage} className="flex w-full items-center gap-2">
           <Input
             placeholder="Type your message..."
             value={newMessage}

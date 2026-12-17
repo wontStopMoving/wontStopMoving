@@ -431,7 +431,7 @@ function LoginContent() {
       </CardHeader>
 
       <CardContent className="p-8 space-y-6">
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form method="post" onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email Address</Label>
               <Input

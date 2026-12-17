@@ -31,7 +31,7 @@ function ShopOrders() {
       <ul>{o.lines.map(l => <li key={l.name}>{l.qty} × {l.name} (${l.total.toFixed(2)})</li>)}</ul>
       {o.shipping?.address && <p>Deliver to: {o.shipping.name}, {[o.shipping.address.line1, o.shipping.address.line2, o.shipping.address.city, o.shipping.address.state, o.shipping.address.postal_code].filter(Boolean).join(', ')}</p>}
       {o.notes && <p>Customer notes: {o.notes}</p>}
-      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void update(o.id, { adminNote: String(new FormData(e.currentTarget).get('note') || '') }, 'Note saved'); }}><input name="note" defaultValue={o.adminNote} placeholder="Internal note" className="flex-1 h-9 border rounded-md px-2" /><Button size="sm" variant="outline" type="submit">Save</Button></form>
+      <form method="post" className="flex gap-2" onSubmit={e => { e.preventDefault(); void update(o.id, { adminNote: String(new FormData(e.currentTarget).get('note') || '') }, 'Note saved'); }}><input name="note" defaultValue={o.adminNote} placeholder="Internal note" className="flex-1 h-9 border rounded-md px-2" /><Button size="sm" variant="outline" type="submit">Save</Button></form>
     </CardContent></Card>)}
   </div>;
 }

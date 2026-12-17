@@ -125,7 +125,7 @@ export default function CustomerDiscountsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={submit} className="space-y-5">
+              <form method="post" onSubmit={submit} className="space-y-5">
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-bold mb-1">Which discount?</legend>
                   {(Object.keys(DISCOUNT_TYPES) as DiscountType[]).map(t => (

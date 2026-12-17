@@ -150,7 +150,7 @@ export default function ProviderDetailsPage() {
               <p className="text-muted-foreground font-medium text-lg">Tell us more about your company and operations.</p>
             </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-8">
               <Card className="border-none shadow-2xl overflow-hidden bg-white/80 backdrop-blur-xl rounded-[2.5rem]">
                 <CardContent className="p-8 sm:p-14 space-y-12">
                   

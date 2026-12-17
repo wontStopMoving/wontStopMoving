@@ -379,7 +379,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
         <div className="h-full bg-accent transition-all duration-500" style={{ width: `${progress}%` }} />
       </div>
       <CardContent className="p-8 md:p-12">
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <form method="post" onSubmit={handleSubmit(onSubmit)}>
           {/* Step 1: Logistics */}
           {step === 1 && (
             <div className="space-y-6">

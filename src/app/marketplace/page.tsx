@@ -83,7 +83,7 @@ export default function MarketplacePage() {
             <p className="mt-4 text-slate-600 text-lg">Enter the address you&apos;re moving from and we&apos;ll show independent moving pros near you, backed by the Wont Stop Moving guarantee.</p>
           </header>
 
-          <form onSubmit={searchAddress} className="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-slate-200 mb-10 grid gap-4 md:grid-cols-[1fr_auto_auto] items-end">
+          <form method="post" onSubmit={searchAddress} className="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-slate-200 mb-10 grid gap-4 md:grid-cols-[1fr_auto_auto] items-end">
             <div className="space-y-2">
               <Label htmlFor="market-address" className="text-sm font-bold text-slate-700 uppercase tracking-wider">Your address</Label>
               <Input id="market-address" autoComplete="street-address" maxLength={200} placeholder="e.g. 123 Main St, San Francisco, CA (or just a ZIP)" value={query} onChange={e => setQuery(e.target.value)} className="h-12 border-slate-300 text-lg" autoFocus />

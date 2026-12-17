@@ -595,7 +595,7 @@ function ProviderDashboardContent() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6">
-          <form onSubmit={handleUpdate} className="space-y-6">
+          <form method="post" onSubmit={handleUpdate} className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="businessName">Business Name / Display Name</Label>
               <Input

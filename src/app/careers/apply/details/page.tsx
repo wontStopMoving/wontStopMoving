@@ -115,7 +115,7 @@ export default function EmployeeDetailsPage() {
             <p className="text-muted-foreground font-medium">Tell us where you're based and about your moving experience.</p>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-8">
             <Card className="border-none shadow-xl overflow-hidden bg-white">
               <div className="h-1.5 bg-gray-100">
                 <div className="h-full bg-accent w-2/3 transition-all duration-500" />

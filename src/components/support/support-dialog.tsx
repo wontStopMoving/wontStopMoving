@@ -42,7 +42,7 @@ export function SupportDialog({ name, email, phone }: { name?: string; email?: s
     <DialogTrigger asChild><Button variant="outline" size="sm" aria-label="Get help" className="rounded-full font-bold gap-1"><LifeBuoy className="h-4 w-4" /><span className="hidden sm:inline">Get help</span></Button></DialogTrigger>
     <DialogContent className="max-h-[90dvh] overflow-y-auto">
       <DialogHeader><DialogTitle>How can we help?</DialogTitle><DialogDescription>Send us a message and our team will reply by email. Moving today? Call <a className="underline" href={BUSINESS_CONTACT.phoneHref}>{BUSINESS_CONTACT.phoneDisplay}</a>.</DialogDescription></DialogHeader>
-      <form onSubmit={send} className="space-y-3">
+      <form method="post" onSubmit={send} className="space-y-3">
         <select aria-label="Topic" className="w-full h-10 border rounded-md px-2 bg-white text-sm" value={topic} onChange={e => setTopic(e.target.value)}>{TOPICS.map(t => <option key={t}>{t}</option>)}</select>
         {guest && <div className="grid sm:grid-cols-2 gap-2">
           <Input required minLength={2} placeholder="Your name" value={guestName} onChange={e => setGuestName(e.target.value)} aria-label="Your name" />
