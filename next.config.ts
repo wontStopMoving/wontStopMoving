@@ -5,7 +5,8 @@ import { CONTENT_SIGNAL, HOME_DISCOVERY_LINKS } from './src/lib/agent-discovery'
 // script policy limits external scripts and disallows eval without a nonce.
 // Cloudflare injects its Web Analytics beacon from static.cloudflareinsights.com.
 const scriptSource = "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://www.google.com https://www.gstatic.com https://static.cloudflareinsights.com";
-const enforcedPolicy = ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"];
+// Every form posts to its own page (see the form rule in eslint.config.mjs).
+const enforcedPolicy = ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"];
 if (process.env.NODE_ENV === 'production') enforcedPolicy.push(scriptSource);
 
 // Evaluate tighter asset and connection rules before enforcing them.

@@ -41,7 +41,7 @@ export function MoverSearch({ initialRegion = '', initialCity = '', initialType 
     router.push(`/movers/${region}/${selected.slug}/results?${params}`);
   }
   const selectClass = 'w-full rounded-xl border border-slate-200 bg-white p-3 text-slate-900 min-h-12';
-  return <form onSubmit={search} className="rounded-3xl bg-white text-slate-900 shadow-2xl p-5 sm:p-8 space-y-6">
+  return <form method="post" onSubmit={search} className="rounded-3xl bg-white text-slate-900 shadow-2xl p-5 sm:p-8 space-y-6">
     <div><h2 className="text-2xl font-bold">Find your moving crew</h2><p className="text-sm text-slate-600 mt-1">Compare Wont Stop Moving providers near your service location.</p></div>
     <fieldset className="flex flex-wrap gap-3"><legend className="font-bold mb-2">What do you need help with?</legend>{[['loading', 'Loading'], ['unloading', 'Unloading'], ['both', 'Both']].map(([value, name]) => <label key={value} className={`rounded-full px-5 py-3 border cursor-pointer ${type === value ? 'bg-primary text-white border-primary' : 'border-slate-300'}`}><input type="radio" name="service" value={value} checked={type === value} onChange={() => setType(value)} className="sr-only"/>{name}</label>)}</fieldset>
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

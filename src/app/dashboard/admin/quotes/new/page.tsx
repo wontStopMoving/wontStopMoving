@@ -47,7 +47,7 @@ export default function NewCustomQuotePage() {
         <Button variant="outline" onClick={() => { setSaved(null); setError(''); }}>Create another</Button>
       </div>
       <pre className="whitespace-pre-wrap text-sm">{saved.body}</pre>
-    </div> : <form key={`${prefill.name}|${prefill.email}`} onSubmit={save} className="bg-white rounded-xl p-6 space-y-4">
+    </div> : <form method="post" key={`${prefill.name}|${prefill.email}`} onSubmit={save} className="bg-white rounded-xl p-6 space-y-4">
       <p>Only the recipient’s verified customer account can open the quote. Fixed totals are payable in full; hourly estimates are for review and require a finalized fixed-price quote before payment.</p>
       {(['name', 'email', 'pickupAddress', 'dropoffAddress', 'moveDate', 'expiry'] as const).map(name => <div key={name} className="space-y-1"><Label htmlFor={name}>{{ name: 'Customer name', email: 'Customer email', pickupAddress: 'Pickup address', dropoffAddress: 'Drop-off address', moveDate: 'Move date', expiry: 'Quote expiry date' }[name]}</Label><Input id={name} name={name} required type={name === 'email' ? 'email' : name === 'moveDate' || name === 'expiry' ? 'date' : 'text'} maxLength={name === 'email' ? 254 : 500} defaultValue={name === 'name' ? prefill.name : name === 'email' ? prefill.email : undefined}/></div>)}
       <Label htmlFor="description">Services included and exclusions</Label><Textarea id="description" name="description" required maxLength={3000}/>

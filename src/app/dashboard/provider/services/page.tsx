@@ -104,7 +104,7 @@ export default function ProviderServicesPage() {
         </header>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+          <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><DollarSign className="w-5 h-5 text-accent" /> Hourly Rates</CardTitle>

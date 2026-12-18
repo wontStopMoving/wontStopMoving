@@ -187,7 +187,7 @@ export default function DirectBookingPage() {
                   <CardDescription className="text-slate-400">Where are we moving you to?</CardDescription>
                 </CardHeader>
                 <CardContent className="p-8 space-y-6">
-                  <form id="booking-form" onSubmit={handleBooking} className="space-y-6">
+                  <form method="post" id="booking-form" onSubmit={handleBooking} className="space-y-6">
                     <div className="grid md:grid-cols-2 gap-6">
                       <div className="space-y-3">
                         <Label className="text-xs font-bold uppercase tracking-widest text-slate-500">Move Date</Label>

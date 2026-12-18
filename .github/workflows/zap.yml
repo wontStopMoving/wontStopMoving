@@ -1,0 +1,84 @@
+name: ZAP baseline
+
+# Passive web scan (OWASP ZAP baseline) of a local production build running on
+# the Firebase emulators. ZAP crawls the site and checks responses for missing
+# security headers, information leaks, unsafe cookies and error pages. It
+# sends no attacks and never contacts production or uses deployment
+# credentials.
+#
+# Rule levels are in .zap/rules.tsv: FAIL rules fail the job, WARN rules are
+# listed in the report. The HTML, JSON and Markdown reports are uploaded as an
+# artifact, and the Markdown summary is shown on the run page.
+on:
+  pull_request:
+    paths:
+      - next.config.ts
+      - src/proxy.ts
+      - .zap/**
+      - scripts/zap-baseline.sh
+      - .github/workflows/zap.yml
+  schedule:
+    - cron: '37 7 * * 1' # Mondays 07:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    name: ZAP baseline scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_USE_FIREBASE_EMULATORS: 'true'
+      GCLOUD_PROJECT: demo-wsm
+      # ZAP 2.17.1 (the stable image), pinned by digest.
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Set up Java for Firestore emulator
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Pull ZAP image
+        run: docker pull "$ZAP_IMAGE"
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build production application
+        run: npm run build
+
+      - name: Run ZAP baseline against the local build
+        run: npx --yes firebase-tools@15.34.2 emulators:exec --only auth,firestore --project demo-wsm "bash scripts/zap-baseline.sh"
+
+      - name: Show summary
+        if: always()
+        run: |
+          if [ -f zap-report/report.md ]; then cat zap-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-baseline-report
+          path: zap-report/
+          retention-days: 14

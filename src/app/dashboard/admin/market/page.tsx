@@ -340,7 +340,7 @@ function Settings() {
     <Card className="bg-white"><CardContent className="p-5 space-y-3">
       <p className="font-bold">Daily radar email</p>
       <p className="text-sm text-muted-foreground">Sent each morning (after 7am Pacific) when something changed: closures, new movers, fleet changes, competitors you passed, and partner compliance alerts.</p>
-      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); const v = new FormData(e.currentTarget).get('email'); void save({ email: String(v || '') }, 'Email saved'); }}><Input name="email" type="email" defaultValue={d.settings.email} /><Button type="submit" variant="outline" disabled={busy}>Save</Button></form>
+      <form method="post" className="flex gap-2" onSubmit={e => { e.preventDefault(); const v = new FormData(e.currentTarget).get('email'); void save({ email: String(v || '') }, 'Email saved'); }}><Input name="email" type="email" defaultValue={d.settings.email} /><Button type="submit" variant="outline" disabled={busy}>Save</Button></form>
       <Button size="sm" variant="outline" disabled={busy} onClick={async () => { try { const r = await apiFetch<{ sent: boolean }>(auth, '/api/admin/market', { action: 'radar-test' }); toast({ title: r.sent ? 'Today’s radar sent' : 'Already sent today' }); } catch (e) { toast({ variant: 'destructive', title: 'That didn’t work', description: e instanceof Error ? e.message : '' }); } }}>Send today’s radar now</Button>
     </CardContent></Card>
     <Card className="bg-white md:col-span-2"><CardContent className="p-5 space-y-3">

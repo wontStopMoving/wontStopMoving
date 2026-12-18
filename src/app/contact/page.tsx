@@ -102,7 +102,7 @@ export default function ContactPage() {
                         </Button>
                       </div>
                     ) : (
-                      <form onSubmit={handleInquirySubmit} className="space-y-6">
+                      <form method="post" onSubmit={handleInquirySubmit} className="space-y-6">
                         <div hidden aria-hidden="true">
                           <label htmlFor="website">Leave this field empty</label>
                           <input id="website" name="website" tabIndex={-1} autoComplete="off" />

@@ -77,7 +77,7 @@ function AssignForm({ options, busy, onAssign }: { options: Record<AssigneeKind,
   const [agentRole, setAgentRole] = useState<AgentJobRole>('origin');
   const [note, setNote] = useState('');
   const list = options[kind] || [];
-  return <form className="space-y-3 bg-gray-50 rounded-xl p-4" onSubmit={async e => {
+  return <form method="post" className="space-y-3 bg-gray-50 rounded-xl p-4" onSubmit={async e => {
     e.preventDefault();
     const person = list.find(o => o.id === assigneeId);
     if (!person) return;
@@ -111,7 +111,7 @@ function UpdateForm({ busy, onPost }: { busy: boolean; onPost: (body: Record<str
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), () => resolve(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
   });
-  return <form className="space-y-3" onSubmit={async e => {
+  return <form method="post" className="space-y-3" onSubmit={async e => {
     e.preventDefault();
     let location: Location | null = null;
     if (share) { setLocating(true); location = await locate(); setLocating(false); }

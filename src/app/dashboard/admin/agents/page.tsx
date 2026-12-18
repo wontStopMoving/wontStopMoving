@@ -159,7 +159,7 @@ function Recruiting({ prospects, busy, post, gaps }: { prospects: Prospect[]; bu
     <RecruitFinder gaps={gaps} post={post} busy={busy} />
     <Card className="bg-white"><CardContent className="p-4 space-y-3">
       <p className="font-bold">Add a company to recruit</p>
-      <form className="grid sm:grid-cols-4 gap-2" onSubmit={async e => { e.preventDefault(); if (await post({ action: 'prospect-add', ...f }, `${f.company} added.`)) setF(empty); }}>
+      <form method="post" className="grid sm:grid-cols-4 gap-2" onSubmit={async e => { e.preventDefault(); if (await post({ action: 'prospect-add', ...f }, `${f.company} added.`)) setF(empty); }}>
         <Input required placeholder="Company" value={f.company} onChange={e => setF({ ...f, company: e.target.value })} />
         <Input placeholder="City" value={f.city} onChange={e => setF({ ...f, city: e.target.value })} />
         <select className="border rounded-md px-2 bg-white text-sm h-10" value={f.region} onChange={e => setF({ ...f, region: e.target.value })} aria-label="State or province"><option value="">State / province</option>{REGIONS.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}</select>

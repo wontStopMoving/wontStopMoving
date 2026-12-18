@@ -135,13 +135,13 @@ function AddCompetitors({ tier, busy, post, setNotice }: { tier: Tier; busy: boo
       <Button size="sm" variant={mode === 'one' ? 'default' : 'outline'} onClick={() => setMode(mode === 'one' ? null : 'one')}>Add a company</Button>
       <Button size="sm" variant={mode === 'many' ? 'default' : 'outline'} onClick={() => setMode(mode === 'many' ? null : 'many')}>Paste a list</Button>
     </div>
-    {mode === 'one' && <form className="grid sm:grid-cols-4 gap-2" onSubmit={async e => { e.preventDefault(); if (await post({ action: 'add', tier, ...form })) { setForm({ name: '', website: '', location: '' }); setNotice(`${form.name} added.`); } }}>
+    {mode === 'one' && <form method="post" className="grid sm:grid-cols-4 gap-2" onSubmit={async e => { e.preventDefault(); if (await post({ action: 'add', tier, ...form })) { setForm({ name: '', website: '', location: '' }); setNotice(`${form.name} added.`); } }}>
       <Input required placeholder="Company name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
       <Input placeholder="Website" value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} />
       <Input placeholder="City, state" value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} />
       <Button type="submit" disabled={busy}>Add</Button>
     </form>}
-    {mode === 'many' && <form className="space-y-2" onSubmit={async e => { e.preventDefault(); const r = await post({ action: 'import', tier, text }, 'import'); if (r) { setText(''); setNotice(`Added ${r.added}${r.skipped ? `, skipped ${r.skipped} already on the list` : ''}.`); } }}>
+    {mode === 'many' && <form method="post" className="space-y-2" onSubmit={async e => { e.preventDefault(); const r = await post({ action: 'import', tier, text }, 'import'); if (r) { setText(''); setNotice(`Added ${r.added}${r.skipped ? `, skipped ${r.skipped} already on the list` : ''}.`); } }}>
       <Textarea rows={6} placeholder={'One company per line: name, website, city\nBay Area Movers, bayareamovers.com, San Jose CA\nAcme Moving, acmemoving.com, Oakland CA'} value={text} onChange={e => setText(e.target.value)} />
       <p className="text-xs text-muted-foreground">Up to 500 at a time. Copying columns from a spreadsheet works too.</p>
       <Button type="submit" disabled={busy || !text.trim()}>Add to {tier === 'legend' ? 'legends' : 'main list'}</Button>
@@ -249,7 +249,7 @@ function CompetitorRow({ c, us, open, onToggle, post, busy, setBusy, setNotice, 
           <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => void post({ action: 'remove-action', id: c.id, actionId: a.id })}>Remove</button>
         </div>)}
         {c.actions.length === 0 && <p className="text-sm text-muted-foreground">Run the AI analysis for a plan, or add your own.</p>}
-        <form className="flex gap-2" onSubmit={async e => { e.preventDefault(); if (await post({ action: 'add-action', id: c.id, text: newAction })) setNewAction(''); }}>
+        <form method="post" className="flex gap-2" onSubmit={async e => { e.preventDefault(); if (await post({ action: 'add-action', id: c.id, text: newAction })) setNewAction(''); }}>
           <Input placeholder="Add an action" value={newAction} onChange={e => setNewAction(e.target.value)} />
           <Button type="submit" variant="outline" disabled={!!busy || !newAction.trim()}>Add</Button>
         </form>

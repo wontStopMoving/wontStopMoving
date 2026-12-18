@@ -22,7 +22,7 @@ export function TermsConfirmation({ open, title, description, confirmLabel, busy
   return <Dialog open={open} onOpenChange={value => { if (!value && !busy) onCancel(); }}>
     <DialogContent onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onPointerDownOutside={event => { if (busy) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-      <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (accepted && !busy) onConfirm(); }}>
+      <form method="post" className="space-y-4" onSubmit={event => { event.preventDefault(); if (accepted && !busy) onConfirm(); }}>
         <TermsAcceptance id={`terms-${id}`} checked={accepted} onChange={setAccepted} disabled={busy}/>
         <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? 'Please wait…' : confirmLabel}</Button></div>
       </form>

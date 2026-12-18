@@ -172,7 +172,7 @@ function CampaignPanel({region}: Pick<Props, 'region'>) {
           {data.campaigns.map(item => <option key={item.id} value={item.id}>{item.subject} ({item.status})</option>)}
         </select></label>
       </div>
-      <form onSubmit={event => { event.preventDefault(); void run('save'); }}>
+      <form method="post" onSubmit={event => { event.preventDefault(); void run('save'); }}>
         <label>Subject<input required maxLength={150} disabled={locked} value={draft.subject} onChange={event => edit({subject: event.target.value})}/></label>
         <label>Message<textarea required maxLength={20000} rows={9} disabled={locked} value={draft.text} onChange={event => edit({text: event.target.value})}/></label>
         <fieldset disabled={locked}><legend>Audience</legend>

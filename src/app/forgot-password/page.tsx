@@ -63,7 +63,7 @@ export default function ForgotPasswordPage() {
           </CardHeader>
           <CardContent className="p-8 space-y-6">
             {!isSent ? (
-               <form onSubmit={handleReset} className="space-y-6">
+               <form method="post" onSubmit={handleReset} className="space-y-6">
                  <div className="space-y-2">
                    <Label htmlFor="email">Email Address</Label>
                    <Input 

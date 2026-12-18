@@ -43,7 +43,7 @@ function AccountStep() {
   return <div className="space-y-6">
     <div><h2 className="text-2xl font-black uppercase">Step 1: Your company login</h2><p className="text-muted-foreground text-sm">Use a company email your dispatch team checks.</p></div>
     <GoogleButton onClick={google} disabled={busy} label="Continue with Google" />
-    <form onSubmit={create} className="space-y-3">
+    <form method="post" onSubmit={create} className="space-y-3">
       <Input type="email" required placeholder="dispatch@yourcompany.com" value={email} onChange={e => setEmail(e.target.value)} aria-label="Email" />
       <Input type="password" required placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} aria-label="Password" />
       <Button type="submit" className="w-full" disabled={busy}>Create account and continue</Button>
@@ -80,7 +80,7 @@ function ApplicationStep({ email }: { email: string }) {
     catch (err) { setError(err instanceof Error ? err.message : 'Could not submit the application.'); setBusy(false); }
   };
 
-  return <form onSubmit={submit} className="space-y-8">
+  return <form method="post" onSubmit={submit} className="space-y-8">
     <div><h2 className="text-2xl font-black uppercase">Step 2: Your company</h2><p className="text-muted-foreground text-sm">Signed in as {email}.</p></div>
     <section className="grid sm:grid-cols-2 gap-4">
       <label className="space-y-1"><span className={label}>Company name</span><Input required value={f.companyName} onChange={set('companyName')} /></label>

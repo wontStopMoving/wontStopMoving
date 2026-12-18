@@ -61,7 +61,7 @@ export function MoveDetailsEditor({ jobId, job, onSaved }: { jobId: string; job:
     </CardHeader>
     <CardContent className="space-y-6">
       {locked && <p className="text-sm text-muted-foreground">This move is {job.status}, so its details are locked.</p>}
-      {editing ? <form onSubmit={save} className="space-y-4">
+      {editing ? <form method="post" onSubmit={save} className="space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           {field('moveDate', <Input type="date" required value={form.moveDate} onChange={set('moveDate')} />)}
           {field('moveTime', <Input placeholder="e.g. 8–10 AM" value={form.moveTime} onChange={set('moveTime')} />)}

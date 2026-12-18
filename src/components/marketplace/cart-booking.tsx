@@ -42,7 +42,7 @@ export function CartBooking({ providerId, region, city }: { providerId: string; 
   }
   if (!provider) return <p role="status">{error || 'Loading your provider…'}</p>;
   const control = 'w-full min-h-12 border rounded-xl p-3 bg-white';
-  return <form onSubmit={add} className="bg-white border rounded-3xl p-6 sm:p-10 space-y-6">
+  return <form method="post" onSubmit={add} className="bg-white border rounded-3xl p-6 sm:p-10 space-y-6">
     <h1 className="text-3xl font-bold">Customize {provider.businessName}</h1>
     <p>${provider.hourlyRate.toFixed(2)}/hour · {provider.minimumHours}-hour minimum. This reservation is for one crew and service.</p>
     <div className="grid sm:grid-cols-2 gap-5">

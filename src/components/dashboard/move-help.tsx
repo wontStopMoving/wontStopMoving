@@ -72,7 +72,7 @@ export function MoveHelp({ jobId, jobStatus }: { jobId: string; jobStatus: strin
         {r.adminMessage && <p><span className="font-medium">Our reply:</span> {r.adminMessage}</p>}
       </li>)}</ul>}
       {options.length > 0 && !type && <div className="flex flex-wrap gap-2">{options.map(o => <Button key={o} variant="outline" onClick={() => setType(o)}>{o === 'reschedule' ? 'Change my date' : o === 'cancel' ? 'Cancel my move' : 'Report damage or a missing item'}</Button>)}</div>}
-      {type && <form onSubmit={submit} className="space-y-3">
+      {type && <form method="post" onSubmit={submit} className="space-y-3">
         <p className="font-bold">{SERVICE_REQUEST_LABELS[type]}</p>
         {type === 'reschedule' && <div className="space-y-1"><Label htmlFor="new-date">New date you’d like</Label><Input id="new-date" type="date" required value={requestedDate} onChange={e => setRequestedDate(e.target.value)} /></div>}
         {type === 'claim' && <>

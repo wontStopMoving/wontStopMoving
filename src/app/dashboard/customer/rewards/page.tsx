@@ -63,7 +63,7 @@ export default function CustomerRewardsPage() {
           <Card className="border-none shadow-sm rounded-2xl">
             <CardHeader><CardTitle className="text-lg flex items-center gap-2"><Gift className="h-5 w-5 text-accent" /> Redeem a gift card</CardTitle><CardDescription>Enter the code from your email.</CardDescription></CardHeader>
             <CardContent>
-              <form onSubmit={redeem} className="flex gap-2">
+              <form method="post" onSubmit={redeem} className="flex gap-2">
                 <Input aria-label="Gift card code" placeholder="WSM-ABCD-EFGH" value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={20} />
                 <Button type="submit" disabled={busy || code.replace(/[^A-Z0-9]/g, "").length < 8}>{busy ? "…" : "Redeem"}</Button>
               </form>

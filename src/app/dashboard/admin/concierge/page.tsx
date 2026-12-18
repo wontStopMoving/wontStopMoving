@@ -82,7 +82,7 @@ function Concierge() {
             <button type="button" className="text-xs underline mt-1" onClick={() => void save({ ...p, action: 'partner', active: !p.active })}>{p.active ? 'Mark inactive' : 'Mark active'}</button>
           </li>
         ))}</ul>
-        <form className="bg-white rounded-xl p-4 space-y-2" onSubmit={e => { e.preventDefault(); void save({ action: 'partner', ...form }).then(() => setForm({ name: '', phone: '', email: '', website: '', area: '', feeNote: '', services: [] })); }}>
+        <form method="post" className="bg-white rounded-xl p-4 space-y-2" onSubmit={e => { e.preventDefault(); void save({ action: 'partner', ...form }).then(() => setForm({ name: '', phone: '', email: '', website: '', area: '', feeNote: '', services: [] })); }}>
           <p className="font-bold">Add a partner</p>
           <div className="grid sm:grid-cols-3 gap-2">
             <Input aria-label="Partner name" placeholder="Business name" required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />

@@ -156,7 +156,7 @@ export default function PublicSiteAuditPage() {
             </p>
           </div>
 
-          <form onSubmit={handleScan} className="flex flex-wrap gap-3">
+          <form method="post" onSubmit={handleScan} className="flex flex-wrap gap-3">
             <Input
               type="text"
               value={url}
@@ -262,7 +262,7 @@ export default function PublicSiteAuditPage() {
                         Enter your work email to reveal copy-paste AI search and Google schema files tailored to <strong>{report.companyName}</strong>.
                       </p>
                     </div>
-                    <form onSubmit={handleUnlock} className="grid sm:grid-cols-4 gap-3">
+                    <form method="post" onSubmit={handleUnlock} className="grid sm:grid-cols-4 gap-3">
                       <Input
                         required
                         placeholder="Your name"

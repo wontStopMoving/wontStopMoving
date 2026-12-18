@@ -36,7 +36,7 @@ export function RequestExtraHours({ jobId, hoursReserved, hourlyRate, request }:
         Last request: {request.fromHours} → {request.hours} hours ({money(request.extraCents)}) · <strong className="capitalize">{request.status.replace('_', ' ')}</strong>
         {request.status === 'payment_failed' && request.error ? ` · ${request.error}` : ''}
       </p>}
-      <form onSubmit={submit} className="space-y-3">
+      <form method="post" onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div><Label htmlFor="extra-hours">New total hours</Label><Input id="extra-hours" type="number" min={hoursReserved + 1} max={24} step={1} value={hours} onChange={e => setHours(Number(e.target.value))} /></div>
           <div><p className="text-xs text-muted-foreground mt-6">Booked: {hoursReserved} h · extra {money(Math.round(extra * 100))}</p></div>

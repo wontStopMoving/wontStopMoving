@@ -40,7 +40,7 @@ export function FeedbackInbox() {
       </div>
       <p className="whitespace-pre-wrap">{i.message}</p>
       {i.reply ? <p className="bg-slate-50 rounded-lg p-3"><b>Reply from {i.repliedBy}</b>{i.repliedAt ? ` · ${new Date(i.repliedAt).toLocaleDateString()}` : ''}<br />{i.reply}</p>
-        : <form className="space-y-2" onSubmit={e => { e.preventDefault(); const reply = String(new FormData(e.currentTarget).get('reply') || ''); if (reply.trim()) void update(i.id, { reply }, 'Reply sent'); }}><Textarea name="reply" rows={2} placeholder={`Reply to ${i.name || 'them'} (emailed)`} /><Button size="sm" variant="outline" type="submit">Send reply</Button></form>}
+        : <form method="post" className="space-y-2" onSubmit={e => { e.preventDefault(); const reply = String(new FormData(e.currentTarget).get('reply') || ''); if (reply.trim()) void update(i.id, { reply }, 'Reply sent'); }}><Textarea name="reply" rows={2} placeholder={`Reply to ${i.name || 'them'} (emailed)`} /><Button size="sm" variant="outline" type="submit">Send reply</Button></form>}
     </CardContent></Card>)}
   </div>;
 }

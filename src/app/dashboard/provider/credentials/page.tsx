@@ -54,7 +54,7 @@ export default function ProviderCredentialsPage() {
           </CardContent></Card>
         ) : <p className="text-green-700 font-bold flex items-center gap-2"><CheckCircle2 className="h-5 w-5" /> You’re all set.</p>)}
 
-        <form onSubmit={save} className="space-y-6">
+        <form method="post" onSubmit={save} className="space-y-6">
           <Card className="border-none shadow-sm rounded-2xl"><CardHeader><CardTitle className="text-lg">License</CardTitle>
             <CardDescription>{data?.needsDot ? 'You told us you run a DOT-registered vehicle, so your USDOT number is required.' : 'Add your USDOT number if you have one.'} We check it with FMCSA when it changes.</CardDescription></CardHeader>
             <CardContent className="grid sm:grid-cols-3 gap-3">

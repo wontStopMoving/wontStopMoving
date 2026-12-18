@@ -69,7 +69,7 @@ export default function CheckAMoverPage() {
           <p className="text-muted-foreground text-lg">Is your moving company licensed and insured? Look it up in the federal records, free.</p>
         </header>
 
-        <form onSubmit={search} className="bg-white rounded-3xl shadow-xl p-5 sm:p-6 space-y-3">
+        <form method="post" onSubmit={search} className="bg-white rounded-3xl shadow-xl p-5 sm:p-6 space-y-3">
           <label className="text-sm font-semibold text-primary" htmlFor="mover-q">Company name, USDOT number or MC number</label>
           <div className="flex flex-col sm:flex-row gap-2">
             <Input id="mover-q" required minLength={2} placeholder="e.g. Bay Area Movers, or USDOT 1234567" value={q} onChange={e => setQ(e.target.value)} className="h-12" />

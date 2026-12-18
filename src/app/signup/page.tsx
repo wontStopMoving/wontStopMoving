@@ -164,7 +164,7 @@ export default function SignupPage() {
                 <span className="bg-white px-3 text-muted-foreground font-bold">or use email</span>
               </div>
             </div>
-            <form id="customer-signup" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form method="post" id="customer-signup" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Full Name</Label>
                 <Input id="name" {...register("name")} placeholder="Jane Doe" className="h-12 border-gray-200" required />

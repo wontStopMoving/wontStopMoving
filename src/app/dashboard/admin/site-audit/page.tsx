@@ -497,7 +497,7 @@ export default function AdminSiteAuditPage() {
       {/* URL Scanner Bar */}
       <Card className="bg-white print:hidden">
         <CardContent className="p-5 space-y-4">
-          <form
+          <form method="post"
             className="flex flex-wrap gap-3"
             onSubmit={(e) => {
               e.preventDefault();
@@ -868,7 +868,7 @@ export default function AdminSiteAuditPage() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-4">
-                <form
+                <form method="post"
                   className="space-y-4"
                   onSubmit={(e) => {
                     e.preventDefault();

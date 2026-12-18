@@ -37,7 +37,7 @@ export default function GiftCardsPage() {
   };
 
   const formView = (
-            <form onSubmit={buy} className="bg-white rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
+            <form method="post" onSubmit={buy} className="bg-white rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
               <div>
                 <p className="text-sm font-bold mb-2">Amount</p>
                 <div className="grid grid-cols-4 gap-2">
