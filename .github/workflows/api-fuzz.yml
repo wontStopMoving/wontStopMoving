@@ -1,0 +1,100 @@
+name: API fuzz tests
+
+# Random requests to every public API route of a local production build, made up
+# by Schemathesis from tests/api/public-api.yaml. The site runs offline on the
+# Firebase emulators with made-up records, so nothing here can reach production,
+# take a payment or send a message, and no deployment credentials are used.
+#
+# The tests without the random part run in the CI workflow's Verify job, where
+# they block a merge. This job also tests the tests: on a deliberately broken
+# server they must fail. See docs/security-testing.md.
+on:
+  pull_request:
+    paths: # The public routes and the code behind them. A new route is always added to tests/api too.
+      - src/app/api/distance/**
+      - src/app/api/feedback/**
+      - src/app/api/movers/**
+      - src/app/api/public/**
+      - src/app/api/support/**
+      - src/app/api/unsubscribe/**
+      - src/app/api/zip/**
+      - src/lib/server/**
+      - tests/api/**
+      - tests/local-server.mjs
+      - .github/workflows/api-fuzz.yml
+  schedule:
+    - cron: '57 7 * * 1' # Mondays 07:57 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: API fuzz tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_USE_FIREBASE_EMULATORS: 'true'
+      GCLOUD_PROJECT: demo-wsm
+      # Pull requests always get the same kind of run. The weekly one is longer, and different each time.
+      DURATION: ${{ github.event_name == 'pull_request' && '60' || '600' }}
+      SEED: ${{ github.event_name == 'pull_request' && '1' || github.run_id }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Set up Java for Firestore emulator
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Schemathesis (checksums verified)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/schemathesis"
+          "$RUNNER_TEMP/schemathesis/bin/pip" install --quiet --disable-pip-version-check --only-binary :all: --require-hashes -r tests/api/requirements.txt
+          echo "$RUNNER_TEMP/schemathesis/bin" >> "$GITHUB_PATH"
+
+      - name: Make sure the tests fail on a broken server
+        run: npm run test:api -- --self-test
+
+      - name: Build production application
+        run: npm run build
+
+      - name: Test the API
+        run: npm run test:api -- --fuzz --seconds "$DURATION" --seed "$SEED"
+
+      - name: Show summary
+        if: always()
+        run: |
+          if [ -f api-report/report.md ]; then cat api-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # Only these two files. The others in that folder show requests and answers.
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-fuzz-report
+          path: |
+            api-report/report.json
+            api-report/report.md
+          if-no-files-found: ignore
+          retention-days: 14

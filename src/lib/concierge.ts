@@ -19,4 +19,4 @@ export const isConciergeService = (v: unknown): v is ConciergeService => typeof 
 
 export const CONCIERGE_STATUSES = { new: 'New', introduced: 'Partner introduced', booked: 'Booked', closed: 'Closed' } as const;
 export type ConciergeStatus = keyof typeof CONCIERGE_STATUSES;
-export const isConciergeStatus = (v: unknown): v is ConciergeStatus => typeof v === 'string' && v in CONCIERGE_STATUSES;
+export const isConciergeStatus = (v: unknown): v is ConciergeStatus => typeof v === 'string' && Object.hasOwn(CONCIERGE_STATUSES, v);

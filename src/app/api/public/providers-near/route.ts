@@ -51,7 +51,8 @@ export async function GET(req: Request) {
     }))));
     const providers = ranked.map(({ rank, ...r }) => ({ ...r, jobsCompleted: rank.jobsCompleted, verified: rank.verified }));
     return NextResponse.json({ providers, place, miles }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch {
+  } catch (error) {
+    console.error('Provider search failed', error);
     return NextResponse.json({ error: 'Provider search is temporarily unavailable. Please try again.' }, { status: 503 });
   }
 }

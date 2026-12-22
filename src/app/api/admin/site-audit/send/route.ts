@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
-import { errorResponse, HttpError, readJson, requireRole } from '@/lib/server/auth';
+import { errorResponse, HttpError, isId, readJson, requireRole } from '@/lib/server/auth';
 import { emailRecipientId } from '@/lib/server/email-outbox';
 import { enqueueEmail } from '@/lib/server/notifications';
 
@@ -24,6 +24,20 @@ interface OutreachItem {
   grade?: string;
   topGaps?: string[];
   resend?: boolean;
+}
+
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
+/** One email from a request, keeping only values of the kind we expect. */
+function toItem(raw: unknown): OutreachItem {
+  const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    to: text(item.to) ?? '', subject: text(item.subject), body: text(item.body), auditId: text(item.auditId),
+    companyName: text(item.companyName), url: text(item.url), grade: text(item.grade),
+    score: typeof item.score === 'number' ? item.score : undefined,
+    topGaps: Array.isArray(item.topGaps) ? item.topGaps.filter(gap => typeof gap === 'string') : undefined,
+    resend: item.resend === true,
+  };
 }
 
 function buildDefaultMessage(item: OutreachItem) {
@@ -59,7 +73,7 @@ wontstopmoving.com/audit`).slice(0, 6000);
 }
 
 async function sendOne(item: OutreachItem, adminEmail: string) {
-  const to = String(item.to || '').trim().toLowerCase();
+  const to = item.to.trim().toLowerCase();
   if (!EMAIL_RE.test(to)) {
     return { to, auditId: item.auditId || null, outcome: 'invalid_email', error: 'Invalid recipient email address.' };
   }
@@ -129,7 +143,7 @@ async function sendOne(item: OutreachItem, adminEmail: string) {
     ),
   ];
 
-  if (item.auditId && /^[a-zA-Z0-9_-]{3,80}$/.test(item.auditId)) {
+  if (isId(item.auditId)) {
     writes.push(
       db.doc(`siteAudits/${item.auditId}`).set(
         {
@@ -156,7 +170,7 @@ export async function POST(req: Request) {
 
     // Batch mode (Auto-Submit selected prospects, capped at 10 per click)
     if (Array.isArray(body.batch)) {
-      const items = (body.batch as OutreachItem[]).slice(0, MAX_BATCH);
+      const items = body.batch.slice(0, MAX_BATCH).map(toItem);
       if (!items.length) throw new HttpError(400, 'Select at least one prospect with an email address.');
       const results = [];
       for (const item of items) {
@@ -172,20 +186,7 @@ export async function POST(req: Request) {
     }
 
     // Single mode (Review & Send or 1-Click Send)
-    const single: OutreachItem = {
-      to: typeof body.to === 'string' ? body.to : '',
-      subject: typeof body.subject === 'string' ? body.subject : undefined,
-      body: typeof body.body === 'string' ? body.body : undefined,
-      auditId: typeof body.auditId === 'string' ? body.auditId : undefined,
-      companyName: typeof body.companyName === 'string' ? body.companyName : undefined,
-      url: typeof body.url === 'string' ? body.url : undefined,
-      score: typeof body.score === 'number' ? body.score : undefined,
-      grade: typeof body.grade === 'string' ? body.grade : undefined,
-      topGaps: Array.isArray(body.topGaps) ? body.topGaps.map(String) : undefined,
-      resend: body.resend === true,
-    };
-
-    const result = await sendOne(single, adminEmail);
+    const result = await sendOne(toItem(body), adminEmail);
     if (result.outcome !== 'processed') {
       return NextResponse.json({ error: result.error, ...result }, { status: 400, headers: { 'Cache-Control': 'private, no-store' } });
     }

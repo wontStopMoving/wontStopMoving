@@ -19,7 +19,7 @@ Customer quote creation and updates cannot write `checkoutSessionId`, `paymentSt
 Run `npm run typecheck`, `npm run build`, then:
 
 ```sh
-firebase emulators:exec --only auth,firestore --project demo-wsm 'npm run test:support'
+firebase emulators:exec --only auth,firestore,storage --project demo-wsm 'npm run test:support'
 ```
 
 The tests include delayed failure, duplicate and out-of-order events, wrong-customer attempts, wrong live/test mode, endpoint-specific signatures, Connect mapping ambiguity, current-state synchronization, and quote-field access control. A signed diagnostic on production verifies signature handling without using a payment event or changing customer/provider records. A genuine Stripe-origin delivery remains a separate end-to-end check.

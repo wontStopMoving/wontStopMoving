@@ -74,7 +74,12 @@ export function errorResponse(error: unknown) {
 
 export async function readJson(req: Request): Promise<Record<string, unknown>> {
   try {
-    const body = await req.json();
+    const body = JSON.parse(await req.text(), (key, value) => {
+      // Names every object already has. {"toString":1} can't be turned into text or a number.
+      if (Object.hasOwn(Object.prototype, key)) return undefined;
+      // The database refuses text that ends in half an emoji, so that half is replaced here.
+      return typeof value === "string" ? value.toWellFormed() : value;
+    });
     return body && typeof body === "object" ? body : {};
   } catch {
     throw new HttpError(400, "Invalid request.");

@@ -23,7 +23,7 @@ const cleanAnswers = (raw: unknown): Answers => {
   const out: Answers = {};
   for (const [id, v] of Object.entries(raw as Record<string, any>).slice(0, 60)) {
     const answer = str(v?.answer, 1000);
-    if (/^[\w-]{1,80}$/.test(id) && answer) out[id] = { label: str(v?.label, 160), answer };
+    if (isId(id) && answer) out[id] = { label: str(v?.label, 160), answer };
   }
   return out;
 };
@@ -122,12 +122,12 @@ export async function POST(req: Request) {
     let followUpAt: Timestamp | null = null;
     if (body.followUpAt) {
       const when = Date.parse(String(body.followUpAt));
-      if (Number.isNaN(when) || when > Date.now() + 366 * 86400000) throw new HttpError(400, 'Choose a follow-up date within the next year.');
+      if (!(when > Date.now() - 86400000 && when < Date.now() + 366 * 86400000)) throw new HttpError(400, 'Choose a follow-up date within the next year.');
       followUpAt = Timestamp.fromMillis(when);
     }
     if (disposition.needsFollowUp && !followUpAt) throw new HttpError(400, 'Set a follow-up date for this outcome.');
-    const moveSize = typeof body.moveSize === 'string' && MOVE_PRICING[body.moveSize] ? body.moveSize : null;
-    const addOns = Array.isArray(body.addOns) ? body.addOns.filter((a: unknown): a is string => typeof a === 'string' && a in ADDON_PRICING).slice(0, 10) : [];
+    const moveSize = typeof body.moveSize === 'string' && Object.hasOwn(MOVE_PRICING, body.moveSize) ? body.moveSize : null;
+    const addOns = Array.isArray(body.addOns) ? body.addOns.filter((a: unknown): a is string => typeof a === 'string' && Object.hasOwn(ADDON_PRICING, a)).slice(0, 10) : [];
     const discounts = { isStudent: body.isStudent === true, isMilitary: body.isMilitary === true, isExpress: body.isExpress === true };
     // The quoted total is recalculated here, never trusted from the browser.
     const zipIn = (v: unknown) => (String(v || '').match(/\b\d{5}\b/g) || []).pop() || '';

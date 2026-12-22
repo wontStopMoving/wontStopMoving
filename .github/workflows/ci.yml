@@ -60,6 +60,9 @@ jobs:
       - name: Run rules and API integration tests
         run: npx --yes firebase-tools@15.34.2 emulators:exec --only auth,firestore,storage --project demo-wsm "npm run test:support"
 
+      - name: Test who may call the API and how it handles odd requests
+        run: npm run test:api
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 

@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     await requireRole(req, ['admin']);
     const body = await readJson(req);
     const group = body.group as LegendGroup;
-    if (!(group in GROUP_LABEL)) throw new HttpError(400, 'Choose a list.');
+    if (!Object.hasOwn(GROUP_LABEL, group)) throw new HttpError(400, 'Choose a list.');
     if (body.action === 'match-google') {
       if (!placesConfigured()) throw new HttpError(503, 'Google Places isn’t set up yet (GOOGLE_CLOUD_API_KEY).');
       return NextResponse.json({ ...(await matchGroup(group)), usage: await placesUsage() });

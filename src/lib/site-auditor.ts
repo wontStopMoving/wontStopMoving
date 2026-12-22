@@ -87,6 +87,7 @@ export function normalizeAuditUrl(raw: string): URL {
   } catch {
     throw new AuditError('Invalid URL format. Example: https://amovingservice.com');
   }
+  if (parsed.hostname.length > 253) throw new AuditError('That website address is too long.');
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     throw new AuditError('Only http:// and https:// URLs are supported.');
   }
@@ -623,7 +624,7 @@ export async function runSiteAudit(input: { url: string }): Promise<SiteAuditRep
 
   if (!homeRes.ok && !homeRes.text) {
     throw new AuditError(
-      `Could not fetch ${parsed.href} (${homeRes.error || `HTTP ${homeRes.status}`}). Check that the website is publicly reachable.`
+      `Could not fetch ${parsed.host} (${homeRes.error || `HTTP ${homeRes.status}`}). Check that the website is publicly reachable.`
     );
   }
 

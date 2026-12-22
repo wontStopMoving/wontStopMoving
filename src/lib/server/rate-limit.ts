@@ -53,8 +53,16 @@ export function clientIpFromHeaders(
   return 'unknown';
 }
 
+/**
+ * Who a request counts for. One IPv6 connection can use every address with the
+ * same first four groups, so those count as one visitor.
+ */
 export function clientIp(req: Request) {
-  return clientIpFromHeaders(req.headers);
+  const ip = clientIpFromHeaders(req.headers);
+  if (isIP(ip) !== 6) return ip;
+  const [start, end = []] = ip.split('::').map(half => half.split(':').filter(Boolean));
+  const network = [...start, ...Array(8 - start.length - end.length).fill('0'), ...end].slice(0, 4).join(':');
+  return network === '0:0:0:0' ? ip : network; // ::ffff:203.0.113.7 is one IPv4 visitor.
 }
 
 const hits = new Map<string, number[]>();

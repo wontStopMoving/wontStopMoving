@@ -2,7 +2,7 @@
 // needs the Firestore emulator (npm run test:support starts it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowShared, clientIpFromHeaders } from '../src/lib/server/rate-limit.ts';
+import { allowShared, clientIp, clientIpFromHeaders } from '../src/lib/server/rate-limit.ts';
 
 const h = (xff) => new Headers(xff === undefined ? {} : { 'x-forwarded-for': xff });
 
@@ -26,6 +26,17 @@ test('client IP comes from the load balancer, not from what the client sent', ()
   assert.equal(clientIpFromHeaders(h()), 'unknown');
   assert.equal(clientIpFromHeaders(h('203.0.113.7')), '203.0.113.7');
   assert.equal(clientIpFromHeaders(h('not an ip, also bad')), 'unknown');
+});
+
+test('all addresses of one IPv6 connection count as one visitor', () => {
+  const visitor = ip => clientIp({ headers: h(`${ip}, 35.191.0.1`) });
+  assert.equal(visitor('2001:db8:1:2::7'), '2001:db8:1:2');
+  assert.equal(visitor('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2');
+  assert.equal(visitor('2001:db8::7'), '2001:db8:0:0');
+  assert.notEqual(visitor('2001:db8:1:3::7'), visitor('2001:db8:1:2::7'));
+  // IPv4 visitors stay apart, however their address is written.
+  assert.equal(visitor('203.0.113.7'), '203.0.113.7');
+  assert.notEqual(visitor('::ffff:203.0.113.7'), visitor('::ffff:203.0.113.8'));
 });
 
 test('only the configured Cloudflare edge can supply the visitor IP', () => {

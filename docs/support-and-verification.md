@@ -13,7 +13,7 @@ With Node 24+, Java 21+ and Firebase CLI available:
 ```sh
 npm run typecheck
 npm run build
-firebase emulators:exec --only auth,firestore --project demo-wsm 'npm run test:support'
+firebase emulators:exec --only auth,firestore,storage --project demo-wsm 'npm run test:support'
 ```
 
 The integration runner refuses to run without emulators. It starts a local production server on port 9014 with the demo project, runs Firestore access tests, support API tests, a real emulator verification-link round trip, and signed webhook/idempotency tests. No real emails, customers or payments are created.

@@ -33,6 +33,16 @@ function idOf(value: string | { id: string } | null | undefined): string | null 
   return typeof value === "string" ? value : value.id;
 }
 
+/** The checkout named in a return link from Stripe. Links can be cut short or made up. */
+export async function returnedCheckout(sessionId: unknown) {
+  if (typeof sessionId !== 'string' || !/^cs_[A-Za-z0-9_]{10,200}$/.test(sessionId)) throw new HttpError(400, 'Invalid checkout session.');
+  try { return await stripe.checkout.sessions.retrieve(sessionId); }
+  catch (error) {
+    if ((error as { code?: string }).code === 'resource_missing') throw new HttpError(404, 'Checkout not found.');
+    throw error;
+  }
+}
+
 /**
  * Marks a paid Stripe Checkout session's job as confirmed. Safe to call more
  * than once (from both the webhook and the customer's return page).

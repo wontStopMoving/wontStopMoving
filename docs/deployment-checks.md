@@ -3,7 +3,9 @@
 The `CI` workflow runs the `Verify` check on pull requests, pushes to `main`,
 and manual runs. It installs dependencies from the lockfile,
 checks TypeScript, builds Next.js, then runs the Firestore rules and API tests
-against local Auth and Firestore emulators using the `demo-wsm` project.
+against local Auth, Firestore and Storage emulators using the `demo-wsm` project.
+[Security testing](security-testing.md) explains the API tests and the scans that
+run next to `Verify`.
 
 CI needs no Firebase login or production secrets. Node is pinned in `.nvmrc`,
 Java is version 21, Firebase CLI is pinned in the workflow, and GitHub Actions
@@ -54,5 +56,5 @@ npm ci
 npm run typecheck
 npm run lint
 npm run build
-npx --yes firebase-tools@15.34.2 emulators:exec --only auth,firestore --project demo-wsm "npm run test:support"
+npx --yes firebase-tools@15.34.2 emulators:exec --only auth,firestore,storage --project demo-wsm "npm run test:support"
 ```

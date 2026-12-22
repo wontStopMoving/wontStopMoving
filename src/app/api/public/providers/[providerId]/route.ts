@@ -34,7 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ provide
       insuranceVerified: insuranceStatus(compliance.data(), insuranceCertificate(p, providerId)) === 'checked',
       backgroundClear: compliance.data()?.backgroundStatus === 'clear',
     }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch {
+  } catch (error) {
+    console.error('Mover lookup failed', error);
     return NextResponse.json({ error: 'Provider lookup is temporarily unavailable.' }, { status: 503 });
   }
 }

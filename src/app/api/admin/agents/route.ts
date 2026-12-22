@@ -15,6 +15,12 @@ const iso = (v: any) => v?.toDate?.().toISOString() || null;
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const STATUSES = ['pending', 'approved', 'suspended', 'rejected'] as const;
 
+async function change(path: string, missing: string, patch: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) {
+  const ref = adminDb().doc(path);
+  if (!(await ref.get()).exists) throw new HttpError(404, missing);
+  await ref.update(patch);
+}
+
 export async function GET(req: Request) {
   try {
     await requireRole(req, ['admin']);
@@ -51,8 +57,8 @@ export async function POST(req: Request) {
 
     switch (body.action) {
       case 'vetting': {
-        if (!isId(body.uid) || typeof body.key !== 'string' || !(body.key in VETTING_CHECKS)) throw new HttpError(400, 'Choose a check.');
-        await db.doc(`agents/${body.uid}`).update({ [`vetting.${body.key as VettingKey}`]: body.done === true, updatedAt: now });
+        if (!isId(body.uid) || typeof body.key !== 'string' || !Object.hasOwn(VETTING_CHECKS, body.key)) throw new HttpError(400, 'Choose a check.');
+        await change(`agents/${body.uid}`, 'Agent not found.', { [`vetting.${body.key as VettingKey}`]: body.done === true, updatedAt: now });
         return NextResponse.json({ ok: true });
       }
       case 'review': {
@@ -81,7 +87,7 @@ export async function POST(req: Request) {
       }
       case 'resolve-alert': {
         if (!isId(body.id)) throw new HttpError(400, 'Choose an alert.');
-        await db.doc(`networkAlerts/${body.id}`).update({ resolved: true, resolvedBy: user.uid, resolvedAt: now });
+        await change(`networkAlerts/${body.id}`, 'Alert not found.', { resolved: true, resolvedBy: user.uid, resolvedAt: now });
         return NextResponse.json({ ok: true });
       }
       case 'prospect-add-many': {
@@ -124,7 +130,7 @@ export async function POST(req: Request) {
         if (body.stage !== undefined) { const stage = PROSPECT_STAGES.find(s => s === body.stage); if (!stage) throw new HttpError(400, 'Choose a stage.'); patch.stage = stage; }
         if (typeof body.notes === 'string') patch.notes = str(body.notes, 3000);
         if (typeof body.nextFollowUp === 'string') patch.nextFollowUp = /^\d{4}-\d{2}-\d{2}$/.test(body.nextFollowUp) ? body.nextFollowUp : '';
-        await db.doc(`agentProspects/${body.id}`).update(patch);
+        await change(`agentProspects/${body.id}`, 'Prospect not found.', patch);
         return NextResponse.json({ ok: true });
       }
       case 'prospect-delete': {
@@ -135,7 +141,7 @@ export async function POST(req: Request) {
       case 'assign': {
         if (!isId(body.jobId)) throw new HttpError(400, 'Choose a job.');
         const role = body.role as AgentRole;
-        if (!(role in AGENT_ROLES)) throw new HttpError(400, 'Choose the agent’s role.');
+        if (!Object.hasOwn(AGENT_ROLES, role)) throw new HttpError(400, 'Choose the agent’s role.');
         const actor = await actorFor(user.uid, 'admin', user.email);
         if (body.agentUid === null || body.agentUid === '') {
           const current = (await db.doc(`jobs/${body.jobId}`).get()).data()?.agentAssignments?.[role];

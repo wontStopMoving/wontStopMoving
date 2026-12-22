@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { errorResponse, HttpError, isId, readJson, requireRole } from '@/lib/server/auth';
-import { clientIp } from '@/lib/server/rate-limit';
+import { clientIpFromHeaders } from '@/lib/server/rate-limit';
 import { ZIP_COUNTY } from '@/lib/server/geo';
 import { lookupZip } from '@/lib/server/zip';
 import { STATE_FIPS } from '@/lib/market';
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       customerId: user.uid, updatedAt: FieldValue.serverTimestamp(),
       signatures: { [id]: {
         docId: id, signedName, choice: id === 'valuation' ? body.choice : null, version: MOVE_DOCS_VERSION, uid: user.uid,
-        ip: clientIp(req), userAgent: (req.headers.get('user-agent') || '').slice(0, 300), at: FieldValue.serverTimestamp(),
+        ip: clientIpFromHeaders(req.headers), userAgent: (req.headers.get('user-agent') || '').slice(0, 300), at: FieldValue.serverTimestamp(),
       } },
     }, { merge: true });
     return NextResponse.json({ signed: id });
