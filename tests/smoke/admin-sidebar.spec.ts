@@ -193,6 +193,7 @@ async function fillQuoteForm(page: Page, dropoffZip: string) {
   await page.getByLabel('Inventory and special items').fill('Sofa and 10 boxes');
   await next.click();
   await next.click();
+  await expect(page.getByRole('heading', { name: 'Who should we contact?' })).toBeInViewport(); // The step before it is longer.
   await page.getByLabel('Phone Number').fill('4155550100');
   await page.getByLabel('Pickup street address').fill('123 Pickup St');
   await page.getByLabel('Pickup stairs or elevator').fill('Ground floor');
@@ -256,7 +257,7 @@ test('staff can review old and new quote requests, edit a draft and copy it', as
   }
 });
 
-test('a quote for a ZIP code nobody knows is saved, but not offered for payment', async ({ page }) => {
+test('a quote for a ZIP code nobody knows is saved, but not offered for payment @mobile', async ({ page }) => {
   await signInPortal(page, 'customer');
   await page.route('**/api/leads/new', route => route.fulfill({ json: { notified: false } }));
   await fillQuoteForm(page, '00000');
@@ -264,7 +265,7 @@ test('a quote for a ZIP code nobody knows is saved, but not offered for payment'
   await expect(note).toBeVisible();
   await page.locator('#quote-terms').check();
   await page.getByRole('button', { name: 'Submit Request' }).click();
-  await expect(page.getByRole('heading', { name: 'Estimate Ready!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Estimate Ready!' })).toBeInViewport();
   await expect(note).toBeVisible();
   await expect(page.getByRole('button', { name: /Book & Pay Now/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Review & Book Later' }).click();

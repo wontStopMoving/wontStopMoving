@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -98,6 +98,14 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
   const [startingCheckout, setStartingCheckout] = useState(false);
   const [discountNotice, setDiscountNotice] = useState(false);
   const totalSteps = 5;
+
+  // Steps differ in length, so the page could stay scrolled past the start of the next one.
+  const card = useRef<HTMLDivElement>(null), shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    if (card.current && card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView();
+  }, [step]);
   const firestore = useFirestore();
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
@@ -341,7 +349,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
   if (step === 6) {
     return (
-      <Card className="border-none shadow-2xl bg-white p-12 text-center animate-fade-in">
+      <Card ref={card} className="border-none shadow-2xl bg-white p-12 text-center animate-fade-in scroll-mt-28">
         <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
           <Check className="h-10 w-10" />
         </div>
@@ -352,7 +360,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
           <FinancingNote total={estimatedTotal} className="mt-2 justify-center" />
         </div>
         <p className="text-muted-foreground mb-8 text-balance">
-          Thank you, {watch("name")}! {user ? "Your quote has been added to your account." : "We've created your secure account and saved your quote."} 
+          Thank you, {watch("name")}! {user ? "Your quote has been added to your account." : "We've created your secure account and saved your quote."}{" "}
           {distance?.miles ? "Book and pay now to lock in your move, or review it later from your dashboard. Your mover is paid only after you confirm the job is done." : NO_DISTANCE}
         </p>
         {discountNotice && <p role="status" className="mb-4 text-sm">
@@ -378,7 +386,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
   }
 
   return (
-    <Card className="border-none shadow-2xl bg-white overflow-hidden">
+    <Card ref={card} className="border-none shadow-2xl bg-white overflow-hidden scroll-mt-28">
       <div className="h-2 bg-gray-100">
         <div className="h-full bg-accent transition-all duration-500" style={{ width: `${progress}%` }} />
       </div>
