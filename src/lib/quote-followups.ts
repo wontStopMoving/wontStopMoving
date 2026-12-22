@@ -46,7 +46,7 @@ const postalCode = (text: unknown) => (typeof text === 'string' ? text.match(/\b
  */
 export function quoteEmailFacts(q: Record<string, unknown>): { name: string; route: string; moveDate: string; total: number } {
   const name = typeof q.name === 'string' ? q.name.trim() : '';
-  const total = Number(q.estimatedTotal);
+  const total = Number(q.adjustedTotal || q.estimatedTotal); // The price staff set, if they did.
   return {
     name: /^[\p{L}\p{M}'’., -]{1,40}$/u.test(name) && !/\.\p{L}{2}/u.test(name) ? name : 'there',
     route: `${postalCode(q.pickupZip) || postalCode(q.pickupAddress) || '?'} → ${postalCode(q.dropoffZip) || postalCode(q.dropoffAddress) || '?'}`,

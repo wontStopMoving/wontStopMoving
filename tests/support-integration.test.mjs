@@ -830,6 +830,22 @@ test('a ZIP code without a location, like one for PO boxes, uses its city’s in
   await Promise.all([job.delete(), mover.delete()]);
 });
 
+test('a quote without a known distance can’t be paid until staff set its price', async () => {
+  const ref = db.doc('quotes/no-distance-quote');
+  const pay = () => fetch(`${base}/api/stripe/quote-checkout`, authorized(customerToken, { quoteId: ref.id, termsAccepted: true, termsVersion: TERMS_VERSION }));
+  for (const dropoffZip of ['00000', 'M5V 2T6', '']) {
+    await ref.set({ customerId: auth.currentUser.uid, status: 'new', moveSize: 'studio', pickupZip: '75201', dropoffZip, createdAt: Timestamp.now() });
+    const response = await pay();
+    assert.equal(response.status, 409, dropoffZip);
+    assert.equal((await response.json()).code, 'distance_unknown');
+  }
+  assert.equal((await fetch(`${base}/api/admin/quotes/${ref.id}`, authorized(adminToken, { action: 'price', total: 4200, reason: 'Agreed by phone' }))).status, 200);
+  assert.equal((await pay()).status, 503); // Past every check, to the payments that are turned off here.
+  await ref.set({ customerId: auth.currentUser.uid, status: 'new', moveSize: 'studio', pickupZip: '75201', dropoffZip: '85001', createdAt: Timestamp.now() });
+  assert.equal((await pay()).status, 503);
+  await ref.delete();
+});
+
 test('quote follow-ups go out at 1, 3 and 7 days, never in a burst, and stop when they should', () => {
   const hour = 3600000, created = Date.UTC(2026, 0, 1);
   const base = { createdAtMs: created, sentStep: 0, hasEmail: true, booked: false, lost: false, stopped: false, suppressed: false };

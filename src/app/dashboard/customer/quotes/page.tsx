@@ -179,6 +179,7 @@ export default function MyQuotesPage() {
                           </div>
                           <div className="text-right">
                             <p className="text-2xl font-black text-primary">${estimatedTotal.toLocaleString()}</p>
+                            {quote.estimatedMiles === null && !quote.adjustedTotal && <p className="text-xs font-bold text-amber-700">Mileage not included yet</p>}
                             {!isProcessed && usableCredit(estimatedTotal, credit, giftCredit) > 0 && <p className="text-xs font-bold text-green-700">−${usableCredit(estimatedTotal, credit, giftCredit).toFixed(2)} move credit at checkout</p>}
                             <Badge 
                               className={

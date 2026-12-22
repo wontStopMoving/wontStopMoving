@@ -11,6 +11,7 @@ import { errorResponse, getRole, HttpError, isId, readJson, requireRole, require
 import { requireCurrentTerms, bookingTermsAcceptance } from '@/lib/server/terms';
 import { TERMS_VERSION } from '@/lib/terms';
 import { customQuoteSchema } from '@/lib/custom-quotes';
+import { BUSINESS_CONTACT } from '@/lib/business-contact';
 import { creditBreakdown } from '@/lib/rewards';
 import { applyCredit, getWallet, releaseCheckoutCredit } from '@/lib/server/rewards';
 
@@ -65,6 +66,12 @@ export async function POST(req: Request) {
     // Student, military and senior discounts apply only once staff have verified proof.
     // An admin-set price (#127) replaces the calculated one for standard quotes.
     const adjusted = await adminSetTotal(q);
+    // Distance from the quote's ZIP codes, worked out here (never trusted from the browser).
+    const miles = zipRoadMiles(q.pickupZip || details.pickupZip, q.dropoffZip || details.dropoffZip);
+    // Without it the price has no mileage in it, however long the move is. Staff set the price first.
+    if (miles === null && !q.isCustomQuote && adjusted === null) {
+      throw new HttpError(409, `We don’t know the distance between your ZIP codes, so we need to confirm your price before you can book. Call ${BUSINESS_CONTACT.phoneDisplay} and we’ll set it with you.`, 'distance_unknown');
+    }
     const discount = q.isCustomQuote || adjusted !== null
       ? { blocked: false as const, applyDiscount: false }
       : checkoutDiscountDecision({ claimed: claimedDiscountTypes(details), verification: await getDiscountVerification(user.uid), acceptFullPrice: body.acceptFullPrice === true });
@@ -73,8 +80,7 @@ export async function POST(req: Request) {
       // Service tier the customer chose (#144); anything unknown prices as standard.
       tier: isMoveTier(q.tier) ? q.tier : isMoveTier(details.tier) ? details.tier : undefined,
       isExpress: !!details.addOns?.express,
-      // Distance from the quote's ZIP codes, worked out here (never trusted from the browser).
-      miles: zipRoadMiles(q.pickupZip || details.pickupZip, q.dropoffZip || details.dropoffZip),
+      miles,
     });
 
     if (q.checkoutSessionId && q.paymentStatus === 'pending') {

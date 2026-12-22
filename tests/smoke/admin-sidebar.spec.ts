@@ -182,27 +182,12 @@ test('employees retain access to staff lookup through either URL', async ({ page
   await expect(page).toHaveURL(/\/dashboard\/employee$/);
 });
 
-test('staff can review old and new quote requests, edit a draft and copy it', async ({ page, browser }) => {
-  const legacyPath = `/dashboard/admin/quotes/legacy-${randomUUID()}`;
-  const legacyId = legacyPath.split('/').at(-1);
-  await signInPortal(page, 'customer', db => db.doc(`quotes/${legacyId}`).set({
-    customerId: 'different-customer', name: 'Legacy fixture', status: 'new', pickupZip: '94110',
-    details: JSON.stringify({ dropoffAddress: '456 Local Ave, 94607', moveSize: '2br' }),
-  }));
-  await page.goto(legacyPath);
-  await expect(page).toHaveURL(/\/dashboard\/customer$/);
-  await expect(page.getByRole('heading', { name: 'Quote request summary' })).toHaveCount(0);
-
-  let quoteId: string | undefined;
-  await page.route('**/api/leads/new', async route => {
-    quoteId = route.request().postDataJSON().quoteId;
-    await route.fulfill({ json: { notified: false } });
-  });
-  await page.route('**/api/distance?*', route => route.fulfill({ json: { miles: 10 } }));
+/** Fills in the quote form up to the last step, where the customer reviews everything. */
+async function fillQuoteForm(page: Page, dropoffZip: string) {
   await page.goto('/quote');
   const next = page.getByRole('button', { name: 'Next' });
-  await page.getByLabel('Pickup Zip Code').fill('94110');
-  await page.getByLabel('Dropoff Zip Code').fill('94607');
+  await page.getByLabel('Pickup Zip Code').fill('94110-2034');
+  await page.getByLabel('Dropoff Zip Code').fill(dropoffZip);
   await page.getByLabel('Move Date').fill('2030-06-15');
   await next.click();
   await page.getByLabel('Inventory and special items').fill('Sofa and 10 boxes');
@@ -214,6 +199,26 @@ test('staff can review old and new quote requests, edit a draft and copy it', as
   await page.getByLabel('Drop-off street address').fill('456 Drop-off Ave');
   await page.getByLabel('Additional stops').fill('789 Storage Way, 94612\n100 Donation Rd, 94609');
   await next.click();
+}
+
+test('staff can review old and new quote requests, edit a draft and copy it', async ({ page, browser }) => {
+  const legacyPath = `/dashboard/admin/quotes/legacy-${randomUUID()}`;
+  const legacyId = legacyPath.split('/').at(-1);
+  await signInPortal(page, 'customer', db => db.doc(`quotes/${legacyId}`).set({
+    customerId: 'different-customer', name: 'Legacy fixture', status: 'new', pickupZip: '94110', estimatedMiles: null,
+    details: JSON.stringify({ dropoffAddress: '456 Local Ave, 94607', moveSize: '2br' }),
+  }));
+  await page.goto(legacyPath);
+  await expect(page).toHaveURL(/\/dashboard\/customer$/);
+  await expect(page.getByRole('heading', { name: 'Quote request summary' })).toHaveCount(0);
+
+  let quoteId: string | undefined;
+  await page.route('**/api/leads/new', async route => {
+    quoteId = route.request().postDataJSON().quoteId;
+    await route.fulfill({ json: { notified: false } });
+  });
+  await page.route('**/api/distance?*', route => route.fulfill({ json: { miles: route.request().url().endsWith('?from=94110&to=94607') ? 10 : null } }));
+  await fillQuoteForm(page, '94607');
   await expect(page.getByText('Ground floor', { exact: true })).toBeVisible();
   await page.locator('#quote-terms').check();
   await page.getByRole('button', { name: 'Submit Request' }).click();
@@ -229,12 +234,14 @@ test('staff can review old and new quote requests, edit a draft and copy it', as
     await expect(adminPage.getByRole('heading', { name: 'Quote request summary' })).toBeVisible();
     await expect(adminPage.getByText('ZIP 94110', { exact: true })).toBeVisible();
     await expect(adminPage.getByText('456 Local Ave, 94607', { exact: true })).toBeVisible();
+    await expect(adminPage.getByText(/the customer can’t book yet/)).toBeVisible(); // Its distance isn't known.
     const draft = adminPage.getByLabel('Reply draft');
     await expect(draft).toHaveValue(/What is the full pickup address/);
     expect(await draft.inputValue()).not.toContain('What is the full drop-off address');
 
     await adminPage.goto(`/dashboard/admin/quotes/${quoteId}`);
     await expect(adminPage.getByText('Ground floor', { exact: true })).toBeVisible();
+    await expect(adminPage.getByText('About 10 road miles', { exact: true })).toBeVisible();
     await expect(adminPage.getByText('Sofa and 10 boxes', { exact: true })).toBeVisible();
     await expect(adminPage.getByText(/789 Storage Way[\s\S]*100 Donation Rd/)).toBeVisible();
     await expect(adminPage.getByText('Needs confirmation', { exact: true })).toHaveCount(1);
@@ -247,6 +254,21 @@ test('staff can review old and new quote requests, edit a draft and copy it', as
   } finally {
     await admin.close();
   }
+});
+
+test('a quote for a ZIP code nobody knows is saved, but not offered for payment', async ({ page }) => {
+  await signInPortal(page, 'customer');
+  await page.route('**/api/leads/new', route => route.fulfill({ json: { notified: false } }));
+  await fillQuoteForm(page, '00000');
+  const note = page.getByText(/We’ll confirm your price with you before you book/);
+  await expect(note).toBeVisible();
+  await page.locator('#quote-terms').check();
+  await page.getByRole('button', { name: 'Submit Request' }).click();
+  await expect(page.getByRole('heading', { name: 'Estimate Ready!' })).toBeVisible();
+  await expect(note).toBeVisible();
+  await expect(page.getByRole('button', { name: /Book & Pay Now/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Review & Book Later' }).click();
+  await expect(page.getByText('Mileage not included yet')).toBeVisible();
 });
 
 test('job chat names people by their part in the job, whatever name a message claims', async ({ page }) => {

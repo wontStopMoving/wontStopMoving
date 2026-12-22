@@ -46,6 +46,10 @@ import { readLeadSource } from '@/components/analytics/attribution-capture';
 import { SmsConsent } from './sms-consent';
 import { normalizeSmsPhone, SMS_DISCLOSURE_VERSION } from '@/lib/sms-consent';
 
+const NO_DISTANCE = "We don’t know the distance between these ZIP codes, so this estimate has no mileage in it. We’ll confirm your price with you before you book.";
+/** "75201" for "75201-1234", as the server reads it. */
+const zip5 = (value?: string) => /^\d{5}/.exec((value || "").trim())?.[0] || "";
+
 const formSchema = z.object({
   pickupZip: z.string().min(5, "Invalid Zip"),
   dropoffZip: z.string().min(5, "Invalid Zip"),
@@ -130,9 +134,9 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
   // Road-mile estimate between the two ZIP codes (free ZIP coordinates; see /api/distance).
   const [distance, setDistance] = useState<{ miles: number | null; fee?: number; longDistance?: boolean } | null>(null);
-  const pickupZipValue = (watch("pickupZip") || "").trim(), dropoffZipValue = (watch("dropoffZip") || "").trim();
+  const pickupZipValue = zip5(watch("pickupZip")), dropoffZipValue = zip5(watch("dropoffZip"));
   useEffect(() => {
-    if (!/^\d{5}$/.test(pickupZipValue) || !/^\d{5}$/.test(dropoffZipValue)) { setDistance(null); return; }
+    if (!pickupZipValue || !dropoffZipValue) { setDistance(null); return; }
     let cancelled = false;
     fetch(`/api/distance?from=${pickupZipValue}&to=${dropoffZipValue}`).then(r => r.json()).then(d => { if (!cancelled) setDistance(d); }).catch(() => {});
     return () => { cancelled = true; };
@@ -349,14 +353,14 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
         </div>
         <p className="text-muted-foreground mb-8 text-balance">
           Thank you, {watch("name")}! {user ? "Your quote has been added to your account." : "We've created your secure account and saved your quote."} 
-          Book and pay now to lock in your move, or review it later from your dashboard. Your mover is paid only after you confirm the job is done.
+          {distance?.miles ? "Book and pay now to lock in your move, or review it later from your dashboard. Your mover is paid only after you confirm the job is done." : NO_DISTANCE}
         </p>
         {discountNotice && <p role="status" className="mb-4 text-sm">
           Verify your selected discount to keep 5% off, or continue at full price.
         </p>}
         <div className="flex flex-wrap justify-center gap-4">
           {discountNotice && <Button asChild variant="outline"><Link href="/dashboard/customer/discounts">Verify discount</Link></Button>}
-          {savedQuoteId && (
+          {savedQuoteId && !!distance?.miles && (
             <Button type="button" onClick={() => setConfirmingPayment(true)} disabled={startingCheckout} className="bg-accent hover:bg-accent/90 text-white rounded-full px-10 h-12 font-bold uppercase tracking-widest text-xs">
               {startingCheckout ? "Opening secure checkout…" : discountNotice ? "Continue at full price" : `Book & Pay Now · $${estimatedTotal.toLocaleString()}`}
             </Button>
@@ -626,7 +630,8 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
                 </div>
                 <div className="col-span-2 space-y-1">
                   <p className="text-muted-foreground uppercase text-[10px] font-bold tracking-widest">Distance</p>
-                  <p className="font-bold text-primary">{distance?.miles ? `About ${distance.miles.toLocaleString()} road miles` : "Enter both ZIP codes"}{distance?.fee ? ` · mileage $${distance.fee.toLocaleString()} (first ${MILEAGE.includedMiles} miles included)` : distance?.miles ? ` · first ${MILEAGE.includedMiles} miles included` : ""}</p>
+                  <p className="font-bold text-primary">{distance?.miles ? `About ${distance.miles.toLocaleString()} road miles` : "Not known yet"}{distance?.fee ? ` · mileage $${distance.fee.toLocaleString()} (first ${MILEAGE.includedMiles} miles included)` : distance?.miles ? ` · first ${MILEAGE.includedMiles} miles included` : ""}</p>
+                  {!distance?.miles && <p className="text-xs text-amber-700 font-semibold">{NO_DISTANCE}</p>}
                   {distance?.longDistance && <p className="text-xs text-amber-700 font-semibold">This is a long-distance move. This estimate is a starting point; we’ll confirm a fixed long-distance price with you.</p>}
                 </div>
                 <div className="space-y-1">

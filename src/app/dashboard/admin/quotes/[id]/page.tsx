@@ -330,6 +330,7 @@ function QuoteReviewContent({ id }: { id: string }) {
                 <CardTitle className="text-xs font-black tracking-widest uppercase text-primary">Adjust price</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
+                {quote.estimatedMiles === null && adjustedTotal === null && <p className="text-sm font-medium text-amber-800">We don’t know the distance of this move, so the price has no mileage in it and the customer can’t book yet. Set the price here.</p>}
                 <div className="space-y-1">
                   <Label htmlFor="adjust-total">New total (USD)</Label>
                   <Input id="adjust-total" type="number" min="1" step="0.01" inputMode="decimal" placeholder={String(price)} value={priceInput} onChange={e => setPriceInput(e.target.value)} />
