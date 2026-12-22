@@ -22,7 +22,7 @@ service firebase.storage {
         request.resource.contentType.matches('image/(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff)');
     }
 
-    // Keep in step with src/lib/storage-upload.ts.
+    // Keep in step with documentType() in src/lib/document-link.ts (tested).
     function isDocument() {
       return isPhoto() || (request.resource.size < 10 * 1024 * 1024 && request.resource.contentType == 'application/pdf');
     }

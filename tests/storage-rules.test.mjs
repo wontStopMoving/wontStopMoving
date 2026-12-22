@@ -2,10 +2,12 @@
 // Run with the Firestore emulator too (admins are looked up there):
 //   firebase emulators:exec --only firestore,storage --project demo-wsm "node --import ./tests/register-paths.mjs --test tests/storage-rules.test.mjs"
 import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc } from 'firebase/firestore';
 import { deleteObject, getBytes, listAll, ref, uploadBytes } from 'firebase/storage';
+import { documentType } from '../src/lib/document-link.ts';
 
 const emulator = (name, fallback) => { const [host, port] = (process.env[name] || fallback).split(':'); return { host, port: Number(port) }; };
 let env;
@@ -24,6 +26,8 @@ before(async () => {
 after(async () => { await env?.clearStorage(); await env?.cleanup(); });
 
 const DOCUMENT_FOLDERS = ['verifications', 'providers', 'applicants'];
+const ACCEPTED = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/avif', 'image/bmp', 'image/tiff', 'application/pdf'];
+const REFUSED = ['image/svg+xml', 'image/svg+xml; charset=utf-8', 'IMAGE/SVG+XML', 'text/html', 'application/xhtml+xml', 'text/javascript', 'application/zip', 'application/octet-stream', 'image/'];
 const MB = 1024 * 1024;
 const bytes = size => new Uint8Array(size);
 const as = uid => env.authenticatedContext(uid).storage();
@@ -45,8 +49,8 @@ for (const folder of DOCUMENT_FOLDERS) {
   });
 
   test(`${folder}: photos and PDFs under 10 MB only, never a file that can carry scripts`, async () => {
-    for (const type of ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf']) await assertSucceeds(put(as('owner'), `${folder}/owner/ok`, type));
-    for (const type of ['image/svg+xml', 'image/svg+xml; charset=utf-8', 'IMAGE/SVG+XML', 'text/html', 'application/xhtml+xml', 'text/javascript', 'application/zip', 'application/octet-stream', 'image/']) await assertFails(put(as('owner'), `${folder}/owner/bad`, type));
+    for (const type of ACCEPTED) await assertSucceeds(put(as('owner'), `${folder}/owner/ok`, type));
+    for (const type of REFUSED) await assertFails(put(as('owner'), `${folder}/owner/bad`, type));
     await assertFails(put(as('owner'), `${folder}/owner/big.jpg`, 'image/jpeg', 10 * MB));
   });
 
@@ -54,6 +58,14 @@ for (const folder of DOCUMENT_FOLDERS) {
     for (const uid of ['owner', 'other', 'boss']) await assertFails(deleteObject(ref(as(uid), `${folder}/owner/on-file.jpg`)));
   });
 }
+
+test('the upload pages accept exactly what the rules accept, and recognize iPhone photos without a type', () => {
+  for (const type of ACCEPTED) assert.equal(documentType({ name: 'id', type, size: 8 }), type);
+  for (const type of REFUSED) assert.equal(documentType({ name: 'id', type, size: 8 }), null, type);
+  assert.equal(documentType({ name: 'id.jpg', type: 'image/jpeg', size: 10 * MB }), null);
+  assert.equal(documentType({ name: 'IMG_0001.HEIC', type: '', size: 8 }), 'image/heic');
+  assert.equal(documentType({ name: 'page.html', type: '', size: 8 }), null);
+});
 
 test('claim photos: the customer adds them, admins can see them, nobody can change them', async () => {
   const path = 'claims/owner/job1/on-file.jpg';
