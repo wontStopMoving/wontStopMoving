@@ -17,7 +17,7 @@ interface ProviderProfile {
   bio: string;
   services: string[];
   hasServiceArea?: boolean;
-  insuranceUploaded?: boolean;
+  insuranceVerified?: boolean;
   backgroundClear?: boolean;
   status: string;
   hourlyRate?: number;
@@ -151,7 +151,7 @@ export default function ProviderProfilePage() {
                     <span className="font-bold text-sm">Background Checked</span>
                   </div>
                 )}
-                {provider.insuranceUploaded && (
+                {provider.insuranceVerified && (
                   <div className="flex items-center gap-2 text-green-700 bg-green-50 px-4 py-2 rounded-lg border border-green-200 w-fit">
                     <ShieldCheck className="w-5 h-5 shrink-0" />
                     <span className="font-bold text-sm">Verified Insured</span>

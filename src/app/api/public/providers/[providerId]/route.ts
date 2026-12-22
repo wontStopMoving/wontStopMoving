@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { isId } from '@/lib/server/auth';
+import { insuranceCertificate } from '@/lib/document-link';
+import { insuranceStatus } from '@/lib/mover-profile';
 
 /**
  * Public marketplace profile for one approved provider.
@@ -28,8 +30,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ provide
       hourlyRate: typeof p.hourlyRate === 'number' ? p.hourlyRate : null,
       minimumHours: typeof p.minimumHours === 'number' ? p.minimumHours : null,
       hasServiceArea: Boolean(p.location) || (Array.isArray(p.serviceAreaCities) && p.serviceAreaCities.length > 0),
-      insuranceUploaded: p.onboarding?.insuranceUploaded === true,
-      // Only a completed, clear screening earns the public badge; approval alone does not.
+      // Badges come from what staff recorded: a current insurance check and a clear screening. Approval alone earns neither.
+      insuranceVerified: insuranceStatus(compliance.data(), insuranceCertificate(p, providerId)) === 'checked',
       backgroundClear: compliance.data()?.backgroundStatus === 'clear',
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {

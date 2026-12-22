@@ -27,20 +27,22 @@ service firebase.storage {
       return isPhoto() || (request.resource.size < 10 * 1024 * 1024 && request.resource.contentType == 'application/pdf');
     }
 
+    // "create" also covers replacing a file, so uploads are limited to names not in use
+    // yet: a document staff have checked can't be swapped for another one.
+
     // Unified private identity & COI verification documents (Employees & Service Providers)
     match /verifications/{userId}/{allPaths=**} {
       allow read: if isOwner(userId) || isAdmin();
-      allow write: if (isOwner(userId) || isAdmin()) && isDocument();
+      allow create: if (isOwner(userId) || isAdmin()) && resource == null && isDocument();
     }
 
     // Legacy provider & applicant upload paths (also locked to owner + admin only)
     match /providers/{userId}/{allPaths=**} {
       allow read: if isOwner(userId) || isAdmin();
-      allow write: if (isOwner(userId) || isAdmin()) && isDocument();
+      allow create: if (isOwner(userId) || isAdmin()) && resource == null && isDocument();
     }
 
     // Damage or missing-item claim photos: the customer uploads, the customer and admins read.
-    // "create" also covers replacing a file, so it is limited to names not in use yet.
     match /claims/{userId}/{jobId}/{fileName} {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) && resource == null && isPhoto();
@@ -49,7 +51,7 @@ service firebase.storage {
 
     match /applicants/{userId}/{allPaths=**} {
       allow read: if isOwner(userId) || isAdmin();
-      allow write: if (isOwner(userId) || isAdmin()) && isDocument();
+      allow create: if (isOwner(userId) || isAdmin()) && resource == null && isDocument();
     }
   }
 }

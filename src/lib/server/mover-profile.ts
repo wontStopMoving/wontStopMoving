@@ -1,23 +1,52 @@
+import { isDeepStrictEqual } from 'node:util';
 import { FieldValue } from 'firebase-admin/firestore';
+import { HttpError } from './auth';
 import { adminDb } from './firebase-admin';
 import { activeInsuranceFor, authorityFor } from './fmcsa';
 import { enqueueEmail } from './notifications';
-import { EMPTY_PROFILE, EXPIRY_WARNING_DAYS, daysUntil, isBackgroundStatus, profileIssues, type MoverProfile } from '@/lib/mover-profile';
+import { insuranceCertificate } from '@/lib/document-link';
+import { EMPTY_PROFILE, EXPIRY_WARNING_DAYS, daysUntil, insuranceStatus, isBackgroundStatus, profileIssues, type InsuranceCheck, type InsuranceStatus, type MoverProfile } from '@/lib/mover-profile';
 
 const iso = (v: any) => (typeof v === 'string' ? v : v?.toDate?.().toISOString() || null);
 
-export async function getMoverProfile(uid: string): Promise<{ profile: MoverProfile; needsDot: boolean; stripeReady: boolean }> {
+export async function getMoverProfile(uid: string): Promise<{ profile: MoverProfile; needsDot: boolean; stripeReady: boolean; insurance: { status: InsuranceStatus; certificate: string | null } }> {
   const db = adminDb();
   const [c, p] = await Promise.all([db.doc(`providerCompliance/${uid}`).get(), db.doc(`providers/${uid}`).get()]);
   const d = c.data() || {};
   const provider = p.data() || {};
+  // Movers see their own details here, so leave out what staff recorded about their checks.
+  const own = Object.fromEntries(Object.entries(d).filter(([field]) => Object.hasOwn(EMPTY_PROFILE, field)));
   const profile: MoverProfile = {
-    ...EMPTY_PROFILE, ...d,
+    ...EMPTY_PROFILE, ...own,
     backgroundStatus: isBackgroundStatus(d.backgroundStatus) ? d.backgroundStatus : 'not-started',
     backgroundConsentAt: iso(d.backgroundConsentAt),
     fmcsa: d.fmcsa ? { ...d.fmcsa, checkedAt: iso(d.fmcsa.checkedAt) } : null,
   } as MoverProfile;
-  return { profile, needsDot: provider.hasDotVehicle === true, stripeReady: provider.stripeOnboardingComplete === true };
+  const certificate = insuranceCertificate(provider, uid);
+  return { profile, needsDot: provider.hasDotVehicle === true, stripeReady: provider.stripeOnboardingComplete === true, insurance: { status: insuranceStatus(d, certificate), certificate } };
+}
+
+/**
+ * Records that staff compared a mover's certificate with their policy details,
+ * or takes that back (`seen` is null). `seen` is what was on the staff page, so
+ * a change the mover made since then is never marked as checked.
+ */
+export async function saveInsuranceCheck(uid: string, seen: unknown, staffUid: string) {
+  const db = adminDb(), ref = db.doc(`providerCompliance/${uid}`);
+  await db.runTransaction(async tx => {
+    const [saved, provider] = await Promise.all([tx.get(ref), tx.get(db.doc(`providers/${uid}`))]);
+    if (!provider.exists) throw new HttpError(404, 'Mover not found.');
+    let insuranceCheck: InsuranceCheck | null = null;
+    if (seen !== null) {
+      const d = saved.data() || {}, certificate = insuranceCertificate(provider.data()!, uid), days = daysUntil(String(d.insuranceExpires || ''));
+      if (!certificate) throw new HttpError(409, 'There is no certificate on file to check.');
+      if (!d.insuranceCarrier || !d.policyNumber || days === null) throw new HttpError(409, 'The mover needs to add their insurance company, policy number and expiration date first.');
+      if (days < 0) throw new HttpError(409, 'This policy has expired. The mover needs to add their renewal.');
+      insuranceCheck = { carrier: d.insuranceCarrier, policyNumber: d.policyNumber, expires: d.insuranceExpires, certificate };
+      if (!isDeepStrictEqual(seen, insuranceCheck)) throw new HttpError(409, 'The mover changed something after you opened this page. Reload it and check the certificate again.');
+    }
+    tx.set(ref, { insuranceCheck, insuranceCheckedBy: staffUid, insuranceCheckedAt: FieldValue.serverTimestamp() }, { merge: true });
+  });
 }
 
 /** Looks the USDOT number up with FMCSA. Best effort: a failed lookup keeps the last result. */

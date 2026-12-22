@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UserCheck, ShieldAlert, FileText, CheckCircle2, Clock, MapPin, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 /** The saved link isn't a file in the provider's own upload folder, so there is nothing safe to open. */
@@ -114,14 +115,17 @@ function ProviderManagementContent() {
 
                   <div className="flex flex-wrap gap-3 items-center">
                     {coiUrl ? (
-                      <Button asChild variant="outline" size="sm" className="gap-2 font-bold uppercase tracking-widest text-xs">
-                        <a href={coiUrl} target="_blank" rel="noopener noreferrer"><FileText className="w-4 h-4" /> View COI</a>
-                      </Button>
+                      <>
+                        <Button asChild variant="outline" size="sm" className="gap-2 font-bold uppercase tracking-widest text-xs">
+                          <a href={coiUrl} target="_blank" rel="noopener noreferrer"><FileText className="w-4 h-4" /> View COI</a>
+                        </Button>
+                        <Link href={`/dashboard/admin/credentials#mover-${provider.id}`} className="text-xs font-bold text-accent underline">Record the insurance check</Link>
+                      </>
                     ) : coiLink ? (
                       <UnreadableDocument name="COI" />
                     ) : provider.onboarding?.insuranceUploaded ? (
-                      <Badge variant="outline" className="text-green-700 border-green-200 bg-green-50">
-                        COI Uploaded
+                      <Badge variant="outline" className="text-amber-800 border-amber-200 bg-amber-50">
+                        COI marked uploaded, but no file
                       </Badge>
                     ) : (
                       <p className="text-xs text-red-500 font-bold flex items-center gap-1 uppercase tracking-widest bg-red-50 px-3 py-1.5 rounded-md">
@@ -135,8 +139,8 @@ function ProviderManagementContent() {
                     )}
                     {idLink && !idUrl && <UnreadableDocument name="ID" />}
                     {provider.onboarding?.idFrontUploaded && !idLink && (
-                      <Badge variant="outline" className="text-blue-700 border-blue-200 bg-blue-50 uppercase text-[10px]">
-                        ID Verified ({provider.onboarding?.idType?.replace(/_/g, " ") || "Gov ID"})
+                      <Badge variant="outline" className="text-amber-800 border-amber-200 bg-amber-50">
+                        ID marked uploaded, but no file
                       </Badge>
                     )}
                     {provider.stripeAccountId && (
