@@ -210,12 +210,7 @@ export default function ProviderJobDetailsPage() {
 
           <div className="space-y-6">
             <JobTeamPanel jobId={job.id} />
-            {/* The user.displayName will be the provider's display name or email prefix */}
-            <ChatInterface 
-              jobId={job.id} 
-              currentUserUid={user?.uid || ""} 
-              currentUserName={user?.displayName || "Provider"} 
-            />
+            <ChatInterface job={job} currentUserUid={user?.uid || ""} />
           </div>
         </div>
       </div>

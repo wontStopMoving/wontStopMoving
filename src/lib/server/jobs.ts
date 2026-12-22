@@ -102,6 +102,10 @@ export async function confirmPaidCheckout(session: Stripe.Checkout.Session): Pro
       const q = quote.data()!;
       if (q.customerId !== customerId) throw new HttpError(403, "This payment belongs to another account.");
       if (job.exists && job.data()?.paymentStatus === "paid") return;
+      // The customer's browser chose this provider, so honor it only for one we approved.
+      // Otherwise the booking stays unassigned and routeNewJob picks the closest.
+      const preferred = isId(q.preferredProviderId) ? await tx.get(db.doc(`providers/${q.preferredProviderId}`)) : null;
+      const providerIds = preferred?.data()?.status === 'approved' ? [preferred.id] : [];
       // Each attempt keeps its own consent record. A delayed payment must not
       // inherit the terms from a later Checkout attempt on the same quote.
       const acceptance = checkoutTerms.data()?.termsAcceptance;
@@ -144,7 +148,7 @@ export async function confirmPaidCheckout(session: Stripe.Checkout.Session): Pro
           giftApplied: Number(funding?.giftApplied || 0),
           creditLedgerKey: credit ? `checkout-${session.id}` : null,
           employeeIds: [],
-          providerIds: q.preferredProviderId ? [q.preferredProviderId] : [],
+          providerIds,
           createdAt: FieldValue.serverTimestamp(),
           ...(md.termsVersion && acceptance ? { termsAcceptance: acceptance } : {}),
           ...payment,

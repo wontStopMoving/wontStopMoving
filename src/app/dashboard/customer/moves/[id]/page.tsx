@@ -207,7 +207,7 @@ export default function CustomerJobDetailsPage() {
           </div>
 
           <div className="space-y-6">
-            <ChatInterface jobId={job.id} currentUserUid={user?.uid || ""} currentUserName={user?.displayName || "Customer"} />
+            <ChatInterface job={job} currentUserUid={user?.uid || ""} />
           </div>
         </div>
       </div>

@@ -13,17 +13,24 @@ interface Message {
   id: string;
   text: string;
   senderId: string;
-  senderName: string;
   createdAt: Timestamp | null;
 }
 
 interface ChatInterfaceProps {
-  jobId: string;
+  job: { id: string; customerId?: string; providerIds?: string[]; employeeIds?: string[] };
   currentUserUid: string;
-  currentUserName: string;
 }
 
-export function ChatInterface({ jobId, currentUserUid, currentUserName }: ChatInterfaceProps) {
+/** Who wrote a message, taken from the job. A name sent with the message could claim to be anyone. */
+function senderLabel(job: ChatInterfaceProps["job"], uid: string) {
+  if (uid === job.customerId) return "Customer";
+  if (job.providerIds?.includes(uid)) return "Moving provider";
+  if (job.employeeIds?.includes(uid)) return "Moving crew";
+  return "Not assigned to this job";
+}
+
+export function ChatInterface({ job, currentUserUid }: ChatInterfaceProps) {
+  const jobId = job.id;
   const firestore = useFirestore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState("");
@@ -61,7 +68,6 @@ export function ChatInterface({ jobId, currentUserUid, currentUserName }: ChatIn
       await addDoc(collection(firestore, "jobs", jobId, "messages"), {
         text: textToSubmit,
         senderId: currentUserUid,
-        senderName: currentUserName,
         createdAt: serverTimestamp(),
       });
     } catch (error) {
@@ -92,7 +98,7 @@ export function ChatInterface({ jobId, currentUserUid, currentUserName }: ChatIn
               <div key={msg.id} className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
                 {!isMe && (
                   <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1 ml-1">
-                    {msg.senderName}
+                    {senderLabel(job, msg.senderId)}
                   </span>
                 )}
                 <div
@@ -122,6 +128,7 @@ export function ChatInterface({ jobId, currentUserUid, currentUserName }: ChatIn
             placeholder="Type your message..."
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
+            maxLength={2000}
             className="flex-1 h-12 bg-slate-50 border-none font-medium text-sm focus-visible:ring-accent"
           />
           <Button type="submit" size="icon" disabled={!newMessage.trim()} className="h-12 w-12 bg-primary hover:bg-primary-hover text-white rounded-xl shadow-md">

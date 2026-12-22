@@ -353,6 +353,24 @@ test('paid custom quote preserves its scope and price even when delivery arrives
   assert.equal(job.termsAcceptance.version, TERMS_VERSION);
 });
 
+test('a paid quote goes to the provider the customer asked for only if we approved that provider', async () => {
+  const customerId = 'preferred-buyer';
+  const book = async (quoteId, preferredProviderId) => {
+    await db.doc(`quotes/${quoteId}`).set({ customerId, status: 'new', moveSize: 'studio', preferredProviderId });
+    const event = { id: `evt_${quoteId}`, type: 'checkout.session.completed', data: { object: { id: `cs_${quoteId}`, payment_status: 'paid', amount_total: 82500, metadata: { flow: 'quote', quoteId, customerId } } } };
+    assert.equal((await webhook(event)).status, 200);
+    return (await db.doc(`jobs/job_quote_${quoteId}`).get()).data();
+  };
+  for (const status of ['approved', 'pending', 'suspended']) await db.doc(`providers/preferred-${status}`).set({ status, businessName: status, stripeAccountId: 'acct_demo', stripeOnboardingComplete: true });
+  assert.deepEqual((await book('prefer-approved', 'preferred-approved')).providerIds, ['preferred-approved']);
+  for (const [i, id] of ['preferred-pending', 'preferred-suspended', 'no-such-provider', '../users/x', '', null, { id: 'preferred-approved' }].entries()) {
+    const job = await book(`prefer-other-${i}`, id);
+    assert.equal(job.paymentStatus, 'paid');
+    assert.deepEqual(job.providerIds, [], JSON.stringify(id));
+  }
+  for (const status of ['approved', 'pending', 'suspended']) await db.doc(`providers/preferred-${status}`).delete();
+});
+
 test('paid quote fulfillment keeps the exact session agreement instead of a later attempt', async () => {
   const quoteId = 'terms-payment';
   const sessionId = 'cs_terms_original';
@@ -788,6 +806,11 @@ test('new quotes alert the team once; the lead inbox tracks contact, loss and re
   assert.equal((await migrateLegacyLeadNotes(db)).quotes, 0);
 });
 
+test('public lookups refuse reserved record names and searches without a location', async () => {
+  for (const path of ['movers/providers/__all__', 'public/providers/__all__']) assert.equal((await fetch(`${base}/api/${path}`)).status, 404, path);
+  for (const query of ['', '?miles=25', '?lat=&lng=', '?lat=41', '?lat=x&lng=y']) assert.equal((await fetch(`${base}/api/public/providers-near${query}`)).status, 400, query);
+});
+
 test('quote follow-ups go out at 1, 3 and 7 days, never in a burst, and stop when they should', () => {
   const hour = 3600000, created = Date.UTC(2026, 0, 1);
   const base = { createdAtMs: created, sentStep: 0, hasEmail: true, booked: false, lost: false, stopped: false, suppressed: false };
@@ -816,7 +839,9 @@ test('the hourly follow-up job rejects calls without a valid scheduler token', a
 
 test('unsubscribe links stop follow-ups and add the address to the suppression list', async () => {
   const token = 'a'.repeat(36), q = db.doc('quotes/test-unsub');
-  await q.set({ customerId: 'someone', status: 'new', email: 'Unsub-Test@Example.com', followUpToken: token, followUpStep: 1, createdAt: Timestamp.now() });
+  // Reminders go to the account's address, whatever address the customer typed into the quote.
+  const { uid } = await getAdminAuth(adminApp).createUser({ email: 'Unsub-Test@Example.com' });
+  await q.set({ customerId: uid, status: 'new', email: 'someone-else@example.com', followUpToken: token, followUpStep: 1, createdAt: Timestamp.now() });
   const post = body => fetch(`${base}/api/unsubscribe`, json(body));
   assert.equal((await post({ quoteId: 'test-unsub', token: 'b'.repeat(36) })).status, 400);
   assert.equal((await post({ quoteId: 'test-unsub', token: 'short' })).status, 400);
@@ -824,7 +849,9 @@ test('unsubscribe links stop follow-ups and add the address to the suppression l
   assert.equal((await post({ quoteId: 'test-unsub', token })).status, 200);
   assert.equal((await q.get()).data().followUpsStopped, true);
   const { createHash } = await import('node:crypto');
-  assert.ok((await db.doc(`emailSuppressions/${createHash('sha256').update('unsub-test@example.com').digest('hex')}`).get()).exists);
+  const suppressed = async email => (await db.doc(`emailSuppressions/${createHash('sha256').update(email).digest('hex')}`).get()).exists;
+  assert.equal(await suppressed('unsub-test@example.com'), true);
+  assert.equal(await suppressed('someone-else@example.com'), false); // Or anyone could stop a stranger's booking emails.
   // One-click unsubscribe from mail apps: form POST to the List-Unsubscribe URL.
   await q.update({ followUpsStopped: false });
   const oneClick = await fetch(`${base}/api/unsubscribe?q=test-unsub&t=${token}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
@@ -1179,6 +1206,7 @@ test('agent applications need authority, a truck, a service area and the agreeme
   assert.equal(REGIONS.filter(r => r.country === 'CA').length, 13);
   assert.equal(REGIONS.filter(r => r.country === 'MX').length, 32);
   assert.equal(checkAgentApplication(goodAgent()).ok, true);
+  assert.equal(checkAgentApplication({ ...goodAgent(), roles: ['constructor'] }).ok, false);
   for (const [change, error] of [[{ usdot: '' }, /USDOT/], [{ trucks: 0 }, /truck/], [{ serviceRegions: ['XX-ZZ'] }, /states or provinces/], [{ agreementAccepted: 'true' }, /agreement/], [{ region: 'CA-ON' }, /state or province/], [{ roles: ['boss'] }, /how you want/]]) {
     const r = checkAgentApplication({ ...goodAgent(), ...change });
     assert.equal(r.ok, false); assert.match(r.error, error);

@@ -36,6 +36,25 @@ export function dueFollowUpStep(s: FollowUpState, nowMs: number): number | null 
   return due && due.step > s.sentStep ? due.step : null;
 }
 
+/** The last US ZIP or Canadian postal code in some text. */
+const postalCode = (text: unknown) => (typeof text === 'string' ? text.match(/\b(?:\d{5}|[A-Z]\d[A-Z] ?\d[A-Z]\d)\b/gi)?.pop() : undefined);
+
+/**
+ * What our emails may repeat from a quote. Its text comes from the customer's
+ * browser and the email carries our name, so a name can't hold a link, number
+ * or line break, and addresses are reduced to their postal codes.
+ */
+export function quoteEmailFacts(q: Record<string, unknown>): { name: string; route: string; moveDate: string; total: number } {
+  const name = typeof q.name === 'string' ? q.name.trim() : '';
+  const total = Number(q.estimatedTotal);
+  return {
+    name: /^[\p{L}\p{M}'’., -]{1,40}$/u.test(name) && !/\.\p{L}{2}/u.test(name) ? name : 'there',
+    route: `${postalCode(q.pickupZip) || postalCode(q.pickupAddress) || '?'} → ${postalCode(q.dropoffZip) || postalCode(q.dropoffAddress) || '?'}`,
+    moveDate: typeof q.moveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.moveDate) ? q.moveDate : '',
+    total: Number.isFinite(total) && total > 0 ? total : 0,
+  };
+}
+
 export type FollowUpQuote = { name?: string; moveLabel: string; route: string; moveDate?: string; total: number };
 export type FollowUpLinks = { bookUrl: string; quoteUrl: string; unsubscribeUrl: string; phone: string; postalAddress?: string };
 

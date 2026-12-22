@@ -74,22 +74,25 @@ const PRIVATE_HOST_RE =
 const IGNORED_EMAIL_RE =
   /(example\.com|sentry\.io|wixpress\.com|wordpress\.org|googleapis\.com|cloudflare\.com|noreply@|no-reply@|donotreply@|\.png$|\.jpg$|\.webp$)/i;
 
+/** Something is wrong with the website the visitor gave us. Safe to show them; any other error is ours to log. */
+export class AuditError extends Error {}
+
 export function normalizeAuditUrl(raw: string): URL {
   let str = String(raw || '').trim();
-  if (!str) throw new Error('Enter a moving company website URL.');
+  if (!str) throw new AuditError('Enter a moving company website URL.');
   if (!/^https?:\/\//i.test(str)) str = `https://${str}`;
   let parsed: URL;
   try {
     parsed = new URL(str);
   } catch {
-    throw new Error('Invalid URL format. Example: https://amovingservice.com');
+    throw new AuditError('Invalid URL format. Example: https://amovingservice.com');
   }
   if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error('Only http:// and https:// URLs are supported.');
+    throw new AuditError('Only http:// and https:// URLs are supported.');
   }
   const host = parsed.hostname.replace(/^\[|\]$/g, '');
   if (PRIVATE_HOST_RE.test(parsed.hostname) || parsed.hostname.endsWith('.local') || parsed.hostname.endsWith('.internal') || (isIP(host) && isPrivateAddress(host))) {
-    throw new Error('Private or local network URLs cannot be scanned. Use a public domain.');
+    throw new AuditError('Private or local network URLs cannot be scanned. Use a public domain.');
   }
   return parsed;
 }
@@ -619,7 +622,7 @@ export async function runSiteAudit(input: { url: string }): Promise<SiteAuditRep
   ]);
 
   if (!homeRes.ok && !homeRes.text) {
-    throw new Error(
+    throw new AuditError(
       `Could not fetch ${parsed.href} (${homeRes.error || `HTTP ${homeRes.status}`}). Check that the website is publicly reachable.`
     );
   }

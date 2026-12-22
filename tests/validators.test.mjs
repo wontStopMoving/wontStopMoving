@@ -12,6 +12,11 @@ import { normalizeSmsPhone, smsSourcePage } from '../src/lib/sms-consent.ts';
 import { normalizeGiftCode, isGiftCodeCore } from '../src/lib/rewards.ts';
 import { uploadedDocumentUrl } from '../src/lib/document-link.ts';
 import { firebaseConfig } from '../src/firebase/config.ts';
+import { quoteEmailFacts } from '../src/lib/quote-followups.ts';
+import { calculateMoveTotal, isMoveTier, moveSizeLabel } from '../src/lib/pricing.ts';
+import { isConciergeService } from '../src/lib/concierge.ts';
+import { isValuationChoice } from '../src/lib/move-documents.ts';
+import { isBackgroundStatus } from '../src/lib/mover-profile.ts';
 
 const RUNS = { numRuns: 1000, seed: 225 };
 // What JSON.parse can produce, plus the field names the cleaners look for.
@@ -30,7 +35,7 @@ test('move details: any body is rejected or cleaned to valid, bounded fields', (
     return (d.moveDate === undefined || realDate(d.moveDate))
       && (d.moveTime === undefined || d.moveTime.length <= 60)
       && [d.pickupAddress, d.dropoffAddress].every(a => a === undefined || (a.length >= 3 && a.length <= 300))
-      && (d.moveSize === undefined || d.moveSize in MOVE_SIZES)
+      && (d.moveSize === undefined || Object.hasOwn(MOVE_SIZES, d.moveSize))
       && (d.hoursReserved === undefined || d.hoursReserved === null || (d.hoursReserved >= 0.5 && d.hoursReserved <= 72 && Number.isInteger(d.hoursReserved * 2)))
       && [d.specialItems, d.accessNotes].every(t => t === undefined || t.length <= 1000);
   }), RUNS);
@@ -98,6 +103,31 @@ test('gift codes: normalized to the code alphabet; a valid core has 8 allowed ch
     const core = normalizeGiftCode(raw);
     return /^[A-Z0-9]*$/.test(core) && (!isGiftCodeCore(core) || /^[A-HJ-NP-Z2-9]{8}$/.test(core));
   }), RUNS);
+});
+
+test('quote emails: only a plain name, postal codes, a date and an amount get through', () => {
+  const postal = String.raw`(?:\d{5}|[A-Z]\d[A-Z] ?\d[A-Z]\d|\?)`;
+  const route = new RegExp(`^${postal} → ${postal}$`, 'i');
+  const pieces = fc.constantFrom('Sam', 'O’Neil', 'www.', 'evil.example', 'https://', '\n', '<b>', ' ', '@', '75201', 'K1A 0B1', '4155550100');
+  const text = fc.oneof(json, fc.string(), fc.array(pieces, { maxLength: 8 }).map(parts => parts.join('')));
+  const quote = fc.record({ name: text, pickupZip: text, pickupAddress: text, dropoffZip: text, dropoffAddress: text, moveDate: text, estimatedTotal: fc.oneof(json, fc.double()) }, { requiredKeys: [] });
+  fc.assert(fc.property(quote, raw => {
+    const f = quoteEmailFacts(raw);
+    return f.name.length > 0 && f.name.length <= 40 && !/[\n\r:/@<>\d]|\.\p{L}{2}/u.test(f.name)
+      && route.test(f.route) && /^(\d{4}-\d{2}-\d{2})?$/.test(f.moveDate) && Number.isFinite(f.total) && f.total >= 0;
+  }), RUNS);
+  assert.deepEqual(quoteEmailFacts({ name: ' Mary-Jane O’Neil Jr. ', pickupZip: '75201', dropoffAddress: '1 Main St, Ottawa, ON K1A 0B1', moveDate: '2026-12-20', estimatedTotal: 1500 }),
+    { name: 'Mary-Jane O’Neil Jr.', route: '75201 → K1A 0B1', moveDate: '2026-12-20', total: 1500 });
+  assert.equal(quoteEmailFacts({ name: 'Your refund is at evil.example' }).name, 'there');
+});
+
+test('fixed lists: a name every object inherits is never a valid choice', () => {
+  for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+    assert.equal(calculateMoveTotal(name, [name], { tier: name }), calculateMoveTotal('studio', []), name);
+    assert.equal(moveSizeLabel(name), undefined, name);
+    assert.equal(cleanMoveDetails({ moveSize: name }).ok, false, name);
+    for (const known of [isMoveTier, isConciergeService, isValuationChoice, isBackgroundStatus]) assert.equal(known(name), false, name);
+  }
 });
 
 test('document links: only a file in the owner\'s own folder in our storage is ever opened', () => {

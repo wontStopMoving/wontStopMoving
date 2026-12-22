@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { isId } from '@/lib/server/auth';
-import { suppressionId } from '@/lib/server/followups';
+import { quoteRecipient, suppressionId } from '@/lib/server/followups';
 
 /**
  * Stops quote follow-up emails. Works from the unsubscribe page and as an
@@ -17,8 +17,10 @@ async function unsubscribe(quoteId: unknown, token: unknown) {
   const stored = typeof q?.followUpToken === 'string' ? q.followUpToken : '';
   if (!q || stored.length !== token.length || !timingSafeEqual(Buffer.from(stored), Buffer.from(token))) return false;
   await ref.update({ followUpsStopped: true, followUpsStoppedReason: 'unsubscribed', followUpsStoppedAt: FieldValue.serverTimestamp() });
-  if (typeof q.email === 'string' && q.email.includes('@')) {
-    await db.doc(`emailSuppressions/${suppressionId(q.email)}`).set({ source: 'quote-follow-up', quoteId, createdAt: FieldValue.serverTimestamp() }, { merge: true });
+  // The account's own address, which is where the reminders go. The one typed into the quote may be someone else's.
+  const email = await quoteRecipient(q.customerId);
+  if (email) {
+    await db.doc(`emailSuppressions/${suppressionId(email)}`).set({ source: 'quote-follow-up', quoteId, createdAt: FieldValue.serverTimestamp() }, { merge: true });
   }
   return true;
 }

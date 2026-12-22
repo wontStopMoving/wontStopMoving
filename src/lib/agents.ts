@@ -45,7 +45,7 @@ export function checkAgentApplication(raw: Record<string, unknown>): { ok: true;
     yearsInBusiness: int(raw.yearsInBusiness, 200), trucks: int(raw.trucks, 100000), tractors: int(raw.tractors, 100000),
     warehouseSqft: int(raw.warehouseSqft, 100_000_000), employees: int(raw.employees, 1_000_000),
     services: Array.isArray(raw.services) ? [...new Set(raw.services.filter((x): x is string => (AGENT_SERVICES as readonly string[]).includes(x as string)))] : [],
-    roles: Array.isArray(raw.roles) ? [...new Set(raw.roles.filter((x): x is AgentRole => typeof x === 'string' && x in AGENT_ROLES))] : [],
+    roles: Array.isArray(raw.roles) ? [...new Set(raw.roles.filter((x): x is AgentRole => typeof x === 'string' && Object.hasOwn(AGENT_ROLES, x)))] : [],
     serviceRegions: Array.isArray(raw.serviceRegions) ? [...new Set(raw.serviceRegions.filter((x): x is string => typeof x === 'string' && REGION_BY_CODE.has(x)))].slice(0, 100) : [],
     insuranceCarrier: s(raw.insuranceCarrier, 120), cargoCoverageUsd: int(raw.cargoCoverageUsd, 1e9), about: s(raw.about, 3000), agreementAccepted: raw.agreementAccepted === true,
   };

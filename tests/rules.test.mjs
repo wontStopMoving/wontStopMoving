@@ -291,6 +291,21 @@ test('quotes: only for yourself, starting as new; no reassigning or status chang
   await assertSucceeds(setDoc(doc(as('boss'), 'quotes/q-admin'), { customerId: 'cust', status: 'new', adjustedTotal: 900, adjustedBy: 'boss' }));
 });
 
+test('a quote is locked for its customer once staff price it, a checkout starts or it is closed', async () => {
+  const quote = { customerId: 'cust', status: 'new', moveSize: 'studio', pickupZip: '94110', dropoffZip: '94607' };
+  const locked = { priced: { adjustedTotal: 900 }, open: { checkoutSessionId: 'cs_1', paymentStatus: 'pending' }, failed: { checkoutSessionId: 'cs_1', paymentStatus: 'failed' }, paid: { status: 'processed', checkoutSessionId: 'cs_1', paymentStatus: 'paid' }, expired: { status: 'expired' } };
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'quotes/open-to-edits'), quote);
+    for (const [id, state] of Object.entries(locked)) await setDoc(doc(ctx.firestore(), `quotes/${id}`), { ...quote, ...state });
+  });
+  const changes = [{ dropoffZip: '10001' }, { dropoffAddress: '1 Far Away Ave, 10001' }, { moveDate: '2027-01-01' }, { moveSize: '4br+' }, { details: '{}' }, { preferredProviderId: 'other' }];
+  for (const change of changes) {
+    await assertSucceeds(updateDoc(doc(as('cust'), 'quotes/open-to-edits'), change));
+    for (const id of Object.keys(locked)) await assertFails(updateDoc(doc(as('cust'), `quotes/${id}`), change));
+  }
+  await assertSucceeds(updateDoc(doc(as('boss'), 'quotes/priced'), { moveDate: '2027-01-01' }));
+});
+
 test('customer quotes reject missing or forged agreement metadata and preserve acceptance on edits', async () => {
   const db = as('cust');
   const ref = doc(db, 'quotes/terms-quote');
@@ -321,10 +336,17 @@ test('browser admins cannot invent another customer agreement or rewrite a booki
   await assertSucceeds(updateDoc(doc(boss, 'jobs/j1'), { employeeIds: ['crew'] }));
 });
 
-test('job chat: participants post only as themselves', async () => {
-  await assertSucceeds(addDoc(collection(as('prov'), 'jobs/j1/messages'), { senderId: 'prov', text: 'On my way' }));
-  await assertFails(addDoc(collection(as('prov'), 'jobs/j1/messages'), { senderId: 'cust', text: 'Fake' }));
-  await assertFails(addDoc(collection(as('other'), 'jobs/j1/messages'), { senderId: 'other', text: 'Not on this job' }));
+test('job chat: participants post plain text, as themselves, at the server time', async () => {
+  const message = { senderId: 'prov', text: 'On my way', createdAt: serverTimestamp() };
+  const send = (uid, data) => addDoc(collection(as(uid), 'jobs/j1/messages'), data);
+  await assertSucceeds(send('prov', message));
+  await assertSucceeds(send('cust', { ...message, senderId: 'cust', text: 'x'.repeat(2000) }));
+  await assertSucceeds(send('prov', { ...message, senderName: 'Crew' })); // Tabs opened before the chat dropped names still send one.
+  await assertFails(send('prov', { ...message, senderId: 'cust' }));
+  await assertFails(send('other', { ...message, senderId: 'other' })); // Not on this job.
+  const { createdAt, ...undated } = message;
+  for (const bad of [undated, { ...message, createdAt: 'now' }, { ...message, createdAt: Timestamp.fromMillis(0) }, { ...message, text: '' }, { ...message, text: 'x'.repeat(2001) },
+    { ...message, text: { html: 'Hi' } }, { ...message, senderName: 'x'.repeat(201) }, { ...message, senderName: 5 }, { ...message, fromStaff: true }]) await assertFails(send('prov', bad));
 });
 
 test('agent, competitor and admin-invite records are server-only, and nobody can sign themselves up as an agent', async () => {

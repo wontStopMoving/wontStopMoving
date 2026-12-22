@@ -12,7 +12,7 @@ export const BACKGROUND_STATUSES = {
   review: 'Needs review',
 } as const;
 export type BackgroundStatus = keyof typeof BACKGROUND_STATUSES;
-export const isBackgroundStatus = (v: unknown): v is BackgroundStatus => typeof v === 'string' && v in BACKGROUND_STATUSES;
+export const isBackgroundStatus = (v: unknown): v is BackgroundStatus => typeof v === 'string' && Object.hasOwn(BACKGROUND_STATUSES, v);
 
 export type MoverProfile = {
   usdot: string; mcNumber: string; stateLicense: string;

@@ -54,7 +54,7 @@ export async function POST(req: Request) {
       const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
       for (const [k, max] of [['trucks', 1e5], ['tractors', 1e5], ['warehouseSqft', 1e8], ['employees', 1e6], ['availableTrucks', 1e5]] as const) { const v = int(body[k], max); if (v !== undefined) patch[k] = v; }
       if (Array.isArray(body.services)) patch.services = body.services.filter(x => (AGENT_SERVICES as readonly string[]).includes(x as string));
-      if (Array.isArray(body.roles)) { const roles = body.roles.filter((x): x is AgentRole => typeof x === 'string' && x in AGENT_ROLES); if (!roles.length) throw new HttpError(400, 'Keep at least one way of working with the network.'); patch.roles = roles; }
+      if (Array.isArray(body.roles)) { const roles = body.roles.filter((x): x is AgentRole => typeof x === 'string' && Object.hasOwn(AGENT_ROLES, x)); if (!roles.length) throw new HttpError(400, 'Keep at least one way of working with the network.'); patch.roles = roles; }
       if (Array.isArray(body.serviceRegions)) { const regions = body.serviceRegions.filter(x => typeof x === 'string' && REGION_BY_CODE.has(x)).slice(0, 100); if (!regions.length) throw new HttpError(400, 'Keep at least one state or province.'); patch.serviceRegions = regions; }
       for (const [k, n] of [['phone', 30], ['website', 300], ['about', 3000], ['capacityNote', 500]] as const) if (typeof body[k] === 'string') patch[k] = (body[k] as string).trim().slice(0, n);
       await ref.update(patch);

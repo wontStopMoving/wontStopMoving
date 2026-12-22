@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { NextResponse } from "next/server";
 import { checkoutDiscountDecision, claimedDiscountTypes } from "@/lib/discount-verification";
 import { getDiscountVerification } from "@/lib/server/discount-verification";
@@ -30,6 +31,9 @@ async function adminSetTotal(q: FirebaseFirestore.DocumentData): Promise<number 
   if (!last || last.by !== q.adjustedBy || last.to !== q.adjustedTotal) return null;
   return (await getRole(q.adjustedBy)) === 'admin' ? q.adjustedTotal : null;
 }
+
+/** Everything on a quote that its price depends on. */
+const PRICE_FIELDS = ['moveSize', 'details', 'tier', 'pickupZip', 'dropoffZip', 'pricing', 'adjustedTotal', 'adjustedBy', 'adjustments'];
 
 export async function POST(req: Request) {
   try {
@@ -134,6 +138,8 @@ export async function POST(req: Request) {
       const current = (await tx.get(quote.ref)).data();
       if (!current || current.status === 'processed' || current.status === 'expired' || current.paymentStatus === 'paid' || (current.isCustomQuote && current.expiresAt.toMillis() <= Date.now())) throw new HttpError(409, 'This quote is no longer available.');
       if (current.paymentStatus === 'pending' && current.checkoutSessionId && current.checkoutSessionId !== q.checkoutSessionId) throw new HttpError(409, 'Another checkout already exists. Try again to open it.');
+      // The total was worked out from the first read, so a change to the move since then needs a new price.
+      if (PRICE_FIELDS.some(field => !isDeepStrictEqual(current[field], q[field]))) throw new HttpError(409, 'This quote just changed. Please try again.');
       if (credit) await applyCredit(tx, user.uid, -credit, 'checkout', `checkout-${session.id}`, { quoteId, sessionId: session.id, giftApplied: funding.gift });
       const acceptance = bookingTermsAcceptance(user.uid);
       tx.set(db.doc(`checkoutTerms/${session.id}`), { customerId: user.uid, quoteId, termsAcceptance: acceptance, totalCents: Math.round(total * 100), creditApplied: credit, giftApplied: funding.gift });
