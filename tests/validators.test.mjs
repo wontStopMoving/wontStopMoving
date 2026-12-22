@@ -132,7 +132,7 @@ test('fixed lists: a name every object inherits is never a valid choice', () => 
 
 test('document links: only a file in the owner\'s own folder in our storage is ever opened', () => {
   const folder = `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2Fprov%2F`;
-  const file = `${folder}idFront_1765843200000_My_ID.jpg?alt=media&token=2f6a1c9e-0b1d-4c58-9a51-6a0c9d1f7e10`;
+  const file = `${folder}idFront_1765843200000_My_ID.jpg?alt=media&token=fixture`;
   assert.equal(uploadedDocumentUrl(file, 'prov'), file);
   assert.equal(uploadedDocumentUrl(file, 'someone-else'), null);
   // Whatever is saved, the browser must end up inside that folder.

@@ -56,7 +56,7 @@ test('provider pricing cannot be saved below $45/hour or a two-hour minimum, inc
   await assertFails(setDoc(doc(as('new-provider'),'providers/new-provider'),{status:'pending',hourlyRate:10,minimumHours:2}));
 });
 
-const storedFile = (uid, folder = 'verifications') => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/${folder}%2F${uid}%2FidFront_1765843200000_My_ID.jpg?alt=media&token=2f6a1c9e-0b1d-4c58-9a51-6a0c9d1f7e10`;
+const storedFile = (uid, folder = 'verifications') => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/${folder}%2F${uid}%2FidFront_1765843200000_My_ID.jpg?alt=media&token=fixture`;
 // Every one of these would open somewhere other than the owner's own uploads.
 const unsafeLinks = uid => [
   'javascript:alert(document.domain)', ' javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'https://example.com/id.jpg', 'uploaded:id.jpg', '', 7, { href: storedFile(uid) },
