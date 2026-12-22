@@ -20,7 +20,7 @@ export const VALUATION_CHOICES = {
   full: 'Full value protection: repair, replace or pay current value (priced separately)',
 } as const;
 export type ValuationChoice = keyof typeof VALUATION_CHOICES;
-export const isValuationChoice = (v: unknown): v is ValuationChoice => typeof v === 'string' && v in VALUATION_CHOICES;
+export const isValuationChoice = (v: unknown): v is ValuationChoice => typeof v === 'string' && Object.hasOwn(VALUATION_CHOICES, v);
 
 export type MoveFacts = { interstate: boolean; storage: boolean };
 

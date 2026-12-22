@@ -41,7 +41,7 @@ export function cleanMoveDetails(raw: Record<string, unknown>): { ok: true; data
   }
   if ('moveSize' in raw) {
     const v = s(raw.moveSize, 20);
-    if (!(v in MOVE_SIZES)) return { ok: false, error: 'Choose a move size.' };
+    if (!Object.hasOwn(MOVE_SIZES, v)) return { ok: false, error: 'Choose a move size.' };
     data.moveSize = v;
   }
   if ('hoursReserved' in raw) {

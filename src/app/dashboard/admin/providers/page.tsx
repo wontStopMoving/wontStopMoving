@@ -6,12 +6,22 @@ import { updateApproval, approvalEmailNote } from "@/lib/api-client";
 import { doc, updateDoc } from "firebase/firestore";
 import { useAdminProviders } from "@/hooks/use-admin-providers";
 import { isPendingProvider } from "@/lib/provider-status";
+import { uploadedDocumentUrl } from "@/lib/document-link";
 import { useAccountActivity } from "@/hooks/use-account-activity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UserCheck, ShieldAlert, FileText, CheckCircle2, Clock, MapPin, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState } from "react";
+
+/** The saved link isn't a file in the provider's own upload folder, so there is nothing safe to open. */
+function UnreadableDocument({ name }: { name: string }) {
+  return (
+    <p className="text-xs text-amber-800 font-bold flex items-center gap-1 bg-amber-50 px-3 py-1.5 rounded-md">
+      <ShieldAlert className="w-4 h-4" /> {name} link can&apos;t be opened. Ask for a new upload.
+    </p>
+  );
+}
 
 function ProviderManagementContent() {
   const firestore = useFirestore();
@@ -70,7 +80,12 @@ function ProviderManagementContent() {
         </div>
       ) : providers && providers.length > 0 ? (
         <div className="grid gap-6">
-          {providers.map((provider) => (
+          {providers.map((provider) => {
+            const coiLink = provider.onboarding?.insuranceUrl || provider.insuranceDocs;
+            const coiUrl = uploadedDocumentUrl(coiLink, provider.id);
+            const idLink = provider.onboarding?.idFrontUrl;
+            const idUrl = uploadedDocumentUrl(idLink, provider.id);
+            return (
             <Card key={provider.id} id={`provider-${provider.id}`} className="border-none shadow-md overflow-hidden scroll-mt-24">
               <div className="flex flex-col md:flex-row">
                 {/* Info Section */}
@@ -98,10 +113,12 @@ function ProviderManagementContent() {
                   </div>
 
                   <div className="flex flex-wrap gap-3 items-center">
-                    {(provider.onboarding?.insuranceUrl || provider.insuranceDocs) ? (
-                      <Button variant="outline" size="sm" className="gap-2 font-bold uppercase tracking-widest text-xs" onClick={() => window.open(provider.onboarding?.insuranceUrl || provider.insuranceDocs, '_blank')}>
-                        <FileText className="w-4 h-4" /> View COI
+                    {coiUrl ? (
+                      <Button asChild variant="outline" size="sm" className="gap-2 font-bold uppercase tracking-widest text-xs">
+                        <a href={coiUrl} target="_blank" rel="noopener noreferrer"><FileText className="w-4 h-4" /> View COI</a>
                       </Button>
+                    ) : coiLink ? (
+                      <UnreadableDocument name="COI" />
                     ) : provider.onboarding?.insuranceUploaded ? (
                       <Badge variant="outline" className="text-green-700 border-green-200 bg-green-50">
                         COI Uploaded
@@ -111,12 +128,13 @@ function ProviderManagementContent() {
                         <ShieldAlert className="w-4 h-4" /> Missing COI
                       </p>
                     )}
-                    {provider.onboarding?.idFrontUrl && (
-                      <Button variant="outline" size="sm" className="gap-2 font-bold uppercase tracking-widest text-xs" onClick={() => window.open(provider.onboarding.idFrontUrl, '_blank')}>
-                        <FileText className="w-4 h-4" /> View ID ({provider.onboarding?.idType?.replace(/_/g, " ") || "Gov ID"})
+                    {idUrl && (
+                      <Button asChild variant="outline" size="sm" className="gap-2 font-bold uppercase tracking-widest text-xs">
+                        <a href={idUrl} target="_blank" rel="noopener noreferrer"><FileText className="w-4 h-4" /> View ID ({provider.onboarding?.idType?.replace(/_/g, " ") || "Gov ID"})</a>
                       </Button>
                     )}
-                    {provider.onboarding?.idFrontUploaded && !provider.onboarding?.idFrontUrl && (
+                    {idLink && !idUrl && <UnreadableDocument name="ID" />}
+                    {provider.onboarding?.idFrontUploaded && !idLink && (
                       <Badge variant="outline" className="text-blue-700 border-blue-200 bg-blue-50 uppercase text-[10px]">
                         ID Verified ({provider.onboarding?.idType?.replace(/_/g, " ") || "Gov ID"})
                       </Badge>
@@ -180,7 +198,8 @@ function ProviderManagementContent() {
                 </div>
               </div>
             </Card>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <Card className="border-dashed shadow-none bg-slate-50">

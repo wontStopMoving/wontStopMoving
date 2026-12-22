@@ -2,7 +2,10 @@ import { BUSINESS_CONTACT } from '@/lib/business-contact';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { adminDb } from './firebase-admin';
 import { enqueueEmail } from './notifications';
-import { MOVE_PRICING } from '@/lib/pricing';
+import { quoteRecipient } from './followups';
+import { allowShared } from './rate-limit';
+import { moveSizeLabel } from '@/lib/pricing';
+import { quoteEmailFacts } from '@/lib/quote-followups';
 import { queueInformationalText } from './move-sms';
 
 /**
@@ -24,15 +27,16 @@ export async function notifyNewLead(quoteId: string) {
   try {
     const ref = adminDb().doc(`quotes/${quoteId}`);
     const q = (await ref.get()).data();
-    if (!q || q.isCustomQuote) return;
-    const size = MOVE_PRICING[q.moveSize]?.description || q.moveSize || 'move';
-    const total = Number(q.estimatedTotal || 0);
-    const route = `${q.pickupZip || q.pickupAddress || '?'} → ${q.dropoffZip || q.dropoffAddress || '?'}`;
-    if (q.email) {
+    if (!q || q.isCustomQuote || q.leadNotifiedAt) return;
+    // Anyone can sign up and save quotes. After the first few a day they only show in the lead inbox.
+    if (!(await allowShared(`quote-emails:${q.customerId}`, 5, 24 * 3600_000))) return;
+    const to = await quoteRecipient(q.customerId);
+    const { name, route, moveDate, total } = quoteEmailFacts(q);
+    if (to) {
       await enqueueEmail(`lead-ack:${quoteId}`, {
-        category: 'lead', referenceId: quoteId, to: q.email,
+        category: 'lead', referenceId: quoteId, to,
         subject: 'Your Wont Stop Moving estimate',
-        text: `Hi ${q.name || 'there'},\n\nThanks for your request. Here's your instant estimate:\n\n${size}, ${route}\nMove date: ${q.moveDate || 'not set'}\nEstimated total: $${total.toLocaleString()}\n\nYou can review it and book online any time:\n${ORIGIN}/dashboard/customer/quotes\n\nA member of our team may call you shortly to confirm the details. Questions? Call ${PHONE} or reply to this email.\n\nWhen you book, your mover is paid only after you confirm the job is done.\n\nWont Stop Moving`,
+        text: `Hi ${name},\n\nThanks for your request. Here's your instant estimate:\n\n${moveSizeLabel(q.moveSize) || 'Move'}, ${route}\nMove date: ${moveDate || 'not set'}\nEstimated total: $${total.toLocaleString()}\n\nYou can review it and book online any time:\n${ORIGIN}/dashboard/customer/quotes\n\nA member of our team may call you shortly to confirm the details. Questions? Call ${PHONE} or reply to this email.\n\nWhen you book, your mover is paid only after you confirm the job is done.\n\nWont Stop Moving`,
       });
     }
     await enqueueEmail(`lead-alert:${quoteId}`, {

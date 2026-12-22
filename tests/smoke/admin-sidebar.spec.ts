@@ -5,7 +5,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { firebaseConfig } from '../../src/firebase/config';
 
-async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer', seed?: (db: Firestore) => Promise<unknown>) {
+async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer', seed?: (db: Firestore, uid: string) => Promise<unknown>) {
   const projectId = 'demo-wsm';
   for (const host of [process.env.FIRESTORE_EMULATOR_HOST, process.env.FIREBASE_AUTH_EMULATOR_HOST]) {
     if (!host || !/^127\.0\.0\.1:\d+$/.test(host)) throw new Error('Staff smoke tests require loopback Firebase emulators.');
@@ -21,7 +21,7 @@ async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer',
     const { uid } = await getAuth(app).createUser({ email, password, emailVerified: true });
     await Promise.all(databases.map(async db => {
       await db.doc(`users/${uid}`).set({ role, email, name: 'Portal fixture' });
-      await seed?.(db);
+      await seed?.(db, uid);
     }));
   } finally {
     await Promise.all(databases.map(db => db.terminate()));
@@ -154,6 +154,21 @@ test('admin can confirm a state filing without leaving mover outreach @mobile', 
   await expect(row.getByText('Pennsylvania Department of State')).toBeVisible();
 });
 
+test('admin opens a provider document only from that provider\'s own uploads', async ({ page }) => {
+  const good = `fixture-docs-${randomUUID()}`, bad = `fixture-docs-${randomUUID()}`;
+  const file = (owner: string) => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2F${owner}%2Fcoi_1_scan.pdf?alt=media&token=fixture`;
+  await signInPortal(page, 'admin', db => Promise.all([
+    db.doc(`providers/${good}`).set({ status: 'pending', businessName: 'Readable documents', onboarding: { insuranceUrl: file(good), idFrontUrl: file(good) } }),
+    db.doc(`providers/${bad}`).set({ status: 'pending', businessName: 'Unsafe documents', onboarding: { insuranceUploaded: true, insuranceUrl: 'javascript:void(0)', idFrontUrl: file(good) } }),
+  ]));
+  await page.goto('/dashboard/admin/providers');
+  for (const name of ['View COI', /^View ID/]) await expect(page.locator(`#provider-${good}`).getByRole('link', { name })).toHaveAttribute('href', file(good));
+  const unsafe = page.locator(`#provider-${bad}`);
+  for (const name of ['COI', 'ID']) await expect(unsafe.getByText(`${name} link can't be opened. Ask for a new upload.`, { exact: true })).toBeVisible();
+  await expect(unsafe.getByRole('link')).toHaveCount(0);
+  await expect(unsafe.getByRole('button', { name: /^View/ })).toHaveCount(0);
+});
+
 test('employees retain access to staff lookup through either URL', async ({ page }) => {
   await signInPortal(page, 'employee');
   for (const path of ['/dashboard/employee/lookup', '/dashboard/admin/lookup']) {
@@ -232,4 +247,25 @@ test('staff can review old and new quote requests, edit a draft and copy it', as
   } finally {
     await admin.close();
   }
+});
+
+test('job chat names people by their part in the job, whatever name a message claims', async ({ page }) => {
+  const jobId = `fixture-chat-${randomUUID()}`;
+  await signInPortal(page, 'customer', async (db, uid) => {
+    const job = db.doc(`jobs/${jobId}`);
+    await job.set({ customerId: uid, providerIds: ['fixture-crew'], status: 'confirmed', moveDate: '2027-01-15', pickupAddress: 'Synthetic pickup', dropoffAddress: 'Synthetic dropoff' });
+    await job.collection('messages').add({ senderId: 'fixture-crew', senderName: 'Wont Stop Moving Support', text: 'Please send your release code now', createdAt: new Date() });
+  });
+  await page.goto(`/dashboard/customer/moves/${jobId}`);
+  await expect(page.getByText('Please send your release code now')).toBeVisible();
+  await expect(page.getByText('Moving provider', { exact: true })).toBeVisible();
+  await expect(page.getByText('Wont Stop Moving Support')).toHaveCount(0);
+
+  // A message gets its time from the server, so a second time means the rules accepted the reply.
+  const times = page.getByText(/^\d{1,2}:\d{2} [AP]M$/);
+  await expect(times).toHaveCount(1);
+  await page.getByPlaceholder('Type your message...').fill('Only after the move is done');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(times).toHaveCount(2);
+  await expect(page.getByText('Only after the move is done')).toBeVisible();
 });

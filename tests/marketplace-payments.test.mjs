@@ -14,6 +14,9 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { moneyOperation } from '../src/lib/server/money-operation.ts';
 import { providerShareCents, tipShareCents, moverCartSchema } from '../src/lib/mover-cart.ts';
 import { validProviderPricing } from '../src/lib/mover-pricing.ts';
+import * as pricing from '../src/lib/pricing.ts';
+import * as quoteReminders from '../src/lib/quote-followups.ts';
+import { allowShared } from '../src/lib/server/rate-limit.ts';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || process.env.GCLOUD_PROJECT !== 'demo-wsm') throw new Error('Demo emulator required.');
 process.env.NEXT_PUBLIC_MARKETPLACE_CHECKOUT_ENABLED = 'true';
@@ -49,6 +52,13 @@ function fakeStripe() {
     checkout: { sessions: { create: (params, options) => record(sessions, 'cs', params, options).then(result => ({...result,url:'https://checkout.stripe.com/c/pay/demo'})) } },
   };
 }
+function cartCheckout(stripe) {
+  const coverage=load('mover-coverage', Object.fromEntries(['zip-cities','zip-latlng','canada-city-centers'].map(name => [`@/data/${name}.json`,{default:JSON.parse(readFileSync(new URL(`../src/data/${name}.json`,import.meta.url),'utf8'))}])));
+  return load('mover-checkout', {'@/lib/stripe':{stripe},'./firebase-admin':{adminDb:()=>db},'./auth':authMock,'./terms':{requireCurrentTerms:()=>{},bookingTermsAcceptance:()=>({accepted:true})},'../mover-cart':{moverCartSchema,providerShareCents},'../mover-pricing':{validProviderPricing},'./mover-locations':{moverCity:()=>({city:'Queen Creek'})},'./mover-coverage':coverage,'./stripe-customer':load('stripe-customer',{'@/lib/stripe':{stripe},'./firebase-admin':{adminDb:()=>db}})});
+}
+const cartCrew = {status:'approved',hourlyRate:45,minimumHours:2,services:['loading'],stripeOnboardingComplete:true,stripeAccountId:'acct_checkout_demo',businessName:'Checkout crew',serviceAreaCities:['az/queen-creek']};
+const cartItem = {id:'item-1',hours:2,moveDate:'2027-12-15',service:'loading',preferredStartTime:'morning',pickupAddress:'Synthetic pickup',dropoffAddress:'Synthetic dropoff',region:'az',city:'queen-creek',quotedRate:45,price:1};
+const routeAuth = {...authMock,siteOrigin:()=>'https://wontstopmoving.com',readJson:req=>req.json(),errorResponse:err=>Response.json({error:err instanceof HttpError?err.message:'generic',code:err.code},{status:err.status??500})};
 function rewardService() { return load('rewards', {'@/lib/stripe':{stripe:fakeStripe()},'./firebase-admin':{adminDb:()=>db},'./auth':authMock,'./notifications':{enqueueEmail:async()=>{}}}); }
 function benefits(stripe) { return load('move-benefits', { '@/lib/stripe': {stripe}, './firebase-admin': {adminDb:()=>db}, './auth': authMock, './money-operation': {moneyOperation}, '../mover-cart': { REVIEW_REFUND_CENTS:500,tipShareCents } }); }
 
@@ -89,17 +99,15 @@ test('cart rejects one-hour, invalid dates, duplicate items and unsupported serv
 });
 
 test('cart checkout reprices on the server, rejects stale rates and checks live recipient capability', async () => {
-  const stripe=fakeStripe();
-  const coverage=load('mover-coverage', Object.fromEntries(['zip-cities','zip-latlng','canada-city-centers'].map(name => [`@/data/${name}.json`,{default:JSON.parse(readFileSync(new URL(`../src/data/${name}.json`,import.meta.url),'utf8'))}])));
-  const checkout=load('mover-checkout', {'@/lib/stripe':{stripe},'./firebase-admin':{adminDb:()=>db},'./auth':authMock,'./terms':{requireCurrentTerms:()=>{},bookingTermsAcceptance:()=>({accepted:true})},'../mover-cart':{moverCartSchema,providerShareCents},'../mover-pricing':{validProviderPricing},'./mover-locations':{moverCity:()=>({city:'Queen Creek'})},'./mover-coverage':coverage,'./stripe-customer':load('stripe-customer',{'@/lib/stripe':{stripe},'./firebase-admin':{adminDb:()=>db}})});
+  const stripe=fakeStripe(), checkout=cartCheckout(stripe);
   process.env.NEXT_PUBLIC_MARKETPLACE_CHECKOUT_ENABLED = 'false';
   try {
     await assert.rejects(() => checkout.createMoverCheckout('money-customer', undefined, {}, 'https://wontstopmoving.com'), error => error.status === 503);
     assert.equal(stripe.sessionsMade.size, 0);
   } finally { process.env.NEXT_PUBLIC_MARKETPLACE_CHECKOUT_ENABLED = 'true'; }
   const ref=db.doc('providers/money-checkout-crew');
-  await ref.set({status:'approved',hourlyRate:45,minimumHours:2,services:['loading'],stripeOnboardingComplete:true,stripeAccountId:'acct_checkout_demo',businessName:'Checkout crew',serviceAreaCities:['az/queen-creek']});
-  const body={requestId:'money-checkout-request-1234',items:[{id:'item-1',providerId:ref.id,hours:2,moveDate:'2027-12-15',service:'loading',preferredStartTime:'morning',pickupAddress:'Synthetic pickup',dropoffAddress:'Synthetic dropoff',region:'az',city:'queen-creek',quotedRate:45,price:1}]};
+  await ref.set(cartCrew);
+  const body={requestId:'money-checkout-request-1234',items:[{...cartItem,providerId:ref.id}]};
   await checkout.createMoverCheckout('money-customer',undefined,body,'https://wontstopmoving.com');
   await checkout.createMoverCheckout('money-customer',undefined,body,'https://wontstopmoving.com');
   assert.equal(stripe.sessionsMade.size,1);
@@ -222,6 +230,29 @@ test('customer can release their own paid move from the app, once, on or after t
   await assert.rejects(()=>lifecycle.releaseJobByCustomer({jobId:'money-custrelease-now',uid:'money-custrelease-customer'}), /already completed/);
   assert.equal(stripe.transfersMade.size,1);
   assert.equal([...stripe.transfersMade.values()][0].params.amount,providerShareCents(10000));
+});
+
+test('guest checkout leaves no account behind for a cart it refuses, and never spends a saved balance', async () => {
+  const auth=getAuth(app), stripe=fakeStripe(), stamp=Date.now(), email=`money-cart-guest-${stamp}@example.com`;
+  const { POST }=load(new URL('../src/app/api/movers/guest-checkout/route.ts',import.meta.url), {
+    '@/lib/server/mover-checkout':cartCheckout(stripe),
+    '@/lib/server/guest-account':load('guest-account',{'./firebase-admin':{adminDb:()=>db,adminAuth:()=>auth},'./auth':authMock,'./notifications':{}}),
+    '@/lib/server/auth':routeAuth, '@/lib/server/rate-limit':{allowShared:async()=>true,clientIp:()=>'203.0.113.1'},
+  });
+  await db.doc('providers/money-guest-crew').set(cartCrew);
+  const item={...cartItem,providerId:'money-guest-crew'};
+  const book=body=>POST(new Request('https://example.test',{method:'POST',body:JSON.stringify({name:'Guest Person',email,contactPhone:'4155550100',items:[item],requestId:`money-guest-request-${stamp}`,...body})}));
+  assert.equal((await book({items:[]})).status,400);
+  assert.equal((await book({items:[{...item,quotedRate:1}]})).status,409);
+  await assert.rejects(()=>auth.getUserByEmail(email),{code:'auth/user-not-found'});
+  assert.equal((await book({})).status,200);
+  // The same guest books again. Knowing an email address must not be enough to spend its gift balance.
+  const { uid }=await auth.getUserByEmail(email), wallet=db.doc(`rewardWallets/${uid}`);
+  await wallet.set({balance:90,giftBalance:90});
+  assert.equal((await book({requestId:`money-guest-again-${stamp}`,useCredit:true})).status,200);
+  assert.deepEqual([...stripe.sessionsMade.values()].map(session=>session.params.line_items[0].price_data.unit_amount),[9000,9000]);
+  assert.equal((await wallet.get()).data().giftBalance,90);
+  await wallet.delete(); await db.doc(`users/${uid}`).delete(); await auth.deleteUser(uid);
 });
 
 test('guest checkout creates or reuses a passwordless guest, and sends existing accounts to sign in', async () => {
@@ -479,6 +510,26 @@ test('city reports: closed-mover counts are read once and shared across report v
 });
 
 
+// The quote checkout route with its real transaction and a fixed price list.
+function quoteCheckout(stripe, uid, releaseCheckoutCredit = () => {}) {
+  class CodedError extends HttpError {
+    constructor(status, message, code) { super(status, message); this.code = code; }
+  }
+  return load(new URL('../src/app/api/stripe/quote-checkout/route.ts', import.meta.url), {
+    '@/lib/stripe': { stripe },
+    '@/lib/discount-verification': discountRules,
+    '@/lib/server/discount-verification': { getDiscountVerification: async () => null },
+    '@/lib/server/firebase-admin': { adminDb: () => db },
+    '@/lib/server/auth': { ...routeAuth, HttpError: CodedError, requireRole: async () => ({ user: { uid, email: 'checkout@example.test' } }) },
+    '@/lib/server/terms': { requireCurrentTerms: () => {}, bookingTermsAcceptance: () => ({ accepted: true }) },
+    '@/lib/terms': { TERMS_VERSION: 'test' },
+    '@/lib/pricing': { calculateMoveTotal: (_size, _addOns, options) => options.isStudent ? 95 : 100, isMoveTier: () => false },
+    '@/lib/server/distance': { zipRoadMiles: () => 0 },
+    '@/lib/custom-quotes': {},
+    '@/lib/server/rewards': { releaseCheckoutCredit: async session => releaseCheckoutCredit(session) },
+  }).POST;
+}
+
 test('quote checkout expires a stale discounted session and reuses a correctly priced replacement', async () => {
   const uid = 'money-discount-customer';
   const quoteId = 'money-discount-quote';
@@ -505,24 +556,7 @@ test('quote checkout expires a stale discounted session and reuses a correctly p
       return session;
     },
   } } };
-  class CodedError extends HttpError {
-    constructor(status, message, code) { super(status, message); this.code = code; }
-  }
-  const { POST } = load(new URL('../src/app/api/stripe/quote-checkout/route.ts', import.meta.url), {
-    '@/lib/stripe': { stripe },
-    '@/lib/discount-verification': discountRules,
-    '@/lib/server/discount-verification': { getDiscountVerification: async () => null },
-    '@/lib/server/firebase-admin': { adminDb: () => db },
-    '@/lib/server/auth': { ...authMock, HttpError: CodedError, siteOrigin: () => 'https://wontstopmoving.com',
-      requireRole: async () => ({ user: { uid, email: 'checkout@example.test' } }), readJson: req => req.json(),
-      errorResponse: err => Response.json({ code: err.code }, { status: err.status ?? 500 }) },
-    '@/lib/server/terms': { requireCurrentTerms: () => {}, bookingTermsAcceptance: () => ({ accepted: true }) },
-    '@/lib/terms': { TERMS_VERSION: 'test' },
-    '@/lib/pricing': { calculateMoveTotal: (_size, _addOns, options) => options.isStudent ? 95 : 100, isMoveTier: () => false },
-    '@/lib/server/distance': { zipRoadMiles: () => 0 },
-    '@/lib/custom-quotes': {},
-    '@/lib/server/rewards': { releaseCheckoutCredit: async session => released.push(session.id) },
-  });
+  const POST = quoteCheckout(stripe, uid, session => released.push(session.id));
   const request = acceptFullPrice => POST(new Request('https://example.test', {
     method: 'POST', body: JSON.stringify({ quoteId, acceptFullPrice }),
   }));
@@ -538,4 +572,74 @@ test('quote checkout expires a stale discounted session and reuses a correctly p
   const reused = await request(true);
   assert.equal((await reused.json()).url, 'https://checkout.stripe.com/test-full');
   assert.deepEqual(expired, ['cs_old_discount']);
+});
+
+test('quote checkout stops if the move changes after it was priced, but not for our own notes on the quote', async () => {
+  const uid = 'money-race-customer', ref = db.doc('quotes/money-race-quote');
+  await ref.set({ customerId: uid, status: 'new', moveSize: 'studio', pickupZip: '94110', details: { addOns: { packing: true } }, adjustments: [{ type: 'note', at: Timestamp.now() }] });
+  let meanwhile, expired = 0;
+  const POST = quoteCheckout({ checkout: { sessions: {
+    create: async () => { await ref.update(meanwhile); return { id: 'cs_race', url: 'https://checkout.stripe.com/test-race' }; },
+    expire: async () => { expired++; },
+  } } }, uid);
+  const pay = () => POST(new Request('https://example.test', { method: 'POST', body: JSON.stringify({ quoteId: ref.id }) }));
+  for (const change of [{ moveSize: '4br+' }, { dropoffZip: '10001' }, { 'details.addOns.piano': true }, { tier: 'premium' }, { adjustedTotal: 5000 }]) {
+    meanwhile = change;
+    assert.equal((await pay()).status, 409, JSON.stringify(change));
+    assert.equal((await ref.get()).data().checkoutSessionId, undefined);
+  }
+  assert.equal(expired, 5); // Nobody can pay the old price.
+  meanwhile = { leadNotifiedAt: Timestamp.now(), paymentStatus: 'failed' }; // The lead notice, or Stripe reporting an earlier checkout expired.
+  assert.equal((await pay()).status, 200);
+  assert.equal((await ref.get()).data().checkoutSessionId, 'cs_race');
+  assert.equal(expired, 5);
+  await ref.delete();
+});
+
+test('quote emails go only to the account that asked, a few a day, and repeat none of its typed text', async () => {
+  const auth = getAuth(app), sent = [], now = Date.now(), email = `money-quote-owner-${now}@example.com`;
+  const { uid } = await auth.createUser({ email });
+  const mocks = { './firebase-admin': { adminDb: () => db, adminAuth: () => auth }, './rate-limit': { allowShared }, '@/lib/pricing': pricing, '@/lib/quote-followups': quoteReminders,
+    './notifications': { enqueueEmail: async (key, message) => { sent.push({ key, ...message }); } }, './move-sms': { queueInformationalText: async () => {} } };
+  const reminders = load('followups', mocks), leads = load('leads', { ...mocks, './followups': reminders });
+  const quote = { status: 'new', email: 'stranger@example.net', name: 'Your refund: https://evil.example', moveSize: 'evil.example', pickupAddress: 'evil.example 75201', dropoffZip: '10001', moveDate: 'evil.example', estimatedTotal: 900, createdAt: Timestamp.fromMillis(now - 25 * 3600_000) };
+  const refs = Array.from({ length: 6 }, (_, i) => db.doc(`quotes/money-mail-${now}-${i}`)), websiteLead = db.doc(`quotes/money-mail-${now}-website`);
+  await Promise.all([...refs.map(ref => ref.set({ ...quote, customerId: uid })), websiteLead.set(quote)]);
+  const mine = prefix => sent.filter(message => message.key.startsWith(`${prefix}:money-mail-${now}`));
+
+  for (const ref of refs) { await leads.notifyNewLead(ref.id); await leads.notifyNewLead(ref.id); }
+  assert.equal(mine('lead-ack').length, 5); // Later ones still show in the lead inbox.
+  assert.equal(mine('lead-alert').length, 5);
+  // One reminder however many quotes are open, and none to a website audit lead, which has no account.
+  await reminders.runQuoteFollowUps(now);
+  await reminders.runQuoteFollowUps(now);
+  assert.equal(mine('followup').length, 1);
+  for (const message of [...mine('lead-ack'), ...mine('followup')]) {
+    assert.equal(message.to, email);
+    assert.match(message.text, /^Hi there,/);
+    assert.match(message.text, /75201 → 10001/);
+    assert.doesNotMatch(`${message.subject}\n${message.text}`, /evil|stranger/);
+  }
+  await Promise.all([...refs, websiteLead].map(ref => ref.delete()));
+  await auth.deleteUser(uid);
+});
+
+test('the website audit shows visitors only messages written for them', async () => {
+  class AuditError extends Error {}
+  for (const path of ['site-audit', 'site-audit/lead']) {
+    let failure;
+    const { POST } = load(new URL(`../src/app/api/public/${path}/route.ts`, import.meta.url), {
+      '@/lib/site-auditor': { AuditError, normalizeAuditUrl: url => new URL(url), runSiteAudit: async () => { throw failure; } },
+      '@/lib/server/auth': routeAuth, '@/lib/server/firebase-admin': { adminDb: () => db }, '@/lib/server/rate-limit': { allow: () => true, clientIp: () => '203.0.113.1' },
+    });
+    const scan = () => POST(new Request('https://example.test', { method: 'POST', body: JSON.stringify({ url: 'https://example.com', email: 'visitor@example.com', name: 'Visitor' }) }));
+    failure = new AuditError('Could not fetch that website.');
+    let response = await scan();
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, 'Could not fetch that website.');
+    failure = new Error('ENOENT /workspace/secret');
+    response = await scan();
+    assert.equal(response.status, 500);
+    assert.doesNotMatch(JSON.stringify(await response.json()), /ENOENT|secret/);
+  }
 });

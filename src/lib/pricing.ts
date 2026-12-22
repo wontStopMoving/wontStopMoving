@@ -20,6 +20,10 @@ export const MOVE_PRICING: Record<string, PricingPlan> = {
   'commercial': { baseFee: 1500, description: "Commercial / Office (Base)" },
 };
 
+/** The size's plain name, or undefined when it isn't on the price list. */
+export const moveSizeLabel = (size: unknown): string | undefined =>
+  typeof size === 'string' && Object.hasOwn(MOVE_PRICING, size) ? MOVE_PRICING[size].description : undefined;
+
 // Add-on Pricing (Based on mid-points of the provided ranges)
 export const ADDON_PRICING: Record<string, number> = {
   'packing': 350,      // Regular Packing ($60-80/hr range estimate)
@@ -57,7 +61,7 @@ export const MOVE_TIERS: Record<MoveTier, { name: string; tagline: string; multi
   standard: { name: 'Standard', tagline: 'Our most popular move', multiplier: 1, perks: ['Scheduled arrival window', 'Furniture blankets and wrapping', 'Standard valuation coverage'] },
   premium: { name: 'Premium', tagline: 'Priority, hands-off move', multiplier: 1.35, perks: ['Priority scheduling and our top-rated crews', 'Furniture wrapping and disassembly/reassembly', 'Dedicated move coordinator'] },
 };
-export const isMoveTier = (v: unknown): v is MoveTier => typeof v === 'string' && v in MOVE_TIERS;
+export const isMoveTier = (v: unknown): v is MoveTier => typeof v === 'string' && Object.hasOwn(MOVE_TIERS, v);
 
 export interface PriceCalculationOptions {
   /** Service tier; defaults to standard. */
@@ -79,13 +83,13 @@ export function calculateMoveTotal(
   addOns: string[], 
   options: PriceCalculationOptions = {}
 ): number {
-  const plan = MOVE_PRICING[moveSize] || MOVE_PRICING['studio'];
+  const plan = MOVE_PRICING[Object.hasOwn(MOVE_PRICING, moveSize) ? moveSize : 'studio'];
   const tier = MOVE_TIERS[options.tier && isMoveTier(options.tier) ? options.tier : 'standard'];
   let total = plan.baseFee * tier.multiplier;
 
   // Add-ons
   addOns.forEach(addon => {
-    if (ADDON_PRICING[addon]) {
+    if (Object.hasOwn(ADDON_PRICING, addon)) {
       total += ADDON_PRICING[addon];
     }
   });

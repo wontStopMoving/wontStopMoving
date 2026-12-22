@@ -14,7 +14,8 @@ import { moverCity } from './mover-locations';
 import { moverCityCenter, providerServesCity } from './mover-coverage';
 import { savedCardCustomer, SAVED_CARD_NOTE, SAVE_CARD_ONLY } from './stripe-customer';
 
-export async function createMoverCheckout(uid: string, email: string | undefined, body: Record<string, unknown>, origin: string, opts: { guest?: boolean } = {}) {
+/** Checks a cart against current rates, coverage and availability. Saves nothing and charges nobody. */
+export async function checkMoverCart(body: Record<string, unknown>) {
   if (process.env.NEXT_PUBLIC_MARKETPLACE_CHECKOUT_ENABLED !== 'true') throw new HttpError(503, 'Marketplace checkout is opening soon. Book our team directly or contact us for help.');
   requireCurrentTerms(body);
   const parsed = moverCartSchema.safeParse(body.items);
@@ -22,7 +23,6 @@ export async function createMoverCheckout(uid: string, email: string | undefined
   if (typeof body.requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(body.requestId)) throw new HttpError(400, 'Refresh your cart and try again.');
   const phone = normalizeSmsPhone(body.phone) || '';
   if (body.smsConsent === true && !/^\+[1-9]\d{7,14}$/.test(phone)) throw new HttpError(400, 'Enter your mobile number with its country code for text updates.');
-  if (typeof body.smsConsent === 'boolean') await saveSmsConsent({subject:`user:${uid}`,customerId:uid,phone:body.phone,consent:body.smsConsent,version:body.smsDisclosureVersion,source:'marketplace_checkout',sourcePage:body.smsSourcePage,eventId:`cart:${body.requestId}`});
   const db = adminDb();
   const items: (MoverCartItem & { providerName: string; hourlyRate: number; totalCents: number; providerPayoutCents: number; payoutAccountId: string })[] = [];
   for (const item of parsed.data) {
@@ -44,9 +44,16 @@ export async function createMoverCheckout(uid: string, email: string | undefined
     const current = await stripe.v2.core.accounts.retrieve(account, { include: ['configuration.recipient'] });
     if (current.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status !== 'active') throw new HttpError(409, 'A provider must finish their payment setup before booking.');
   }
+  return { cart: parsed.data, items, phone };
+}
+
+export async function createMoverCheckout(uid: string, email: string | undefined, body: Record<string, unknown>, origin: string, opts: { guest?: boolean; checked?: Awaited<ReturnType<typeof checkMoverCart>> } = {}) {
+  const { cart, items, phone } = opts.checked ?? await checkMoverCart(body);
+  if (typeof body.smsConsent === 'boolean') await saveSmsConsent({subject:`user:${uid}`,customerId:uid,phone:body.phone,consent:body.smsConsent,version:body.smsDisclosureVersion,source:'marketplace_checkout',sourcePage:body.smsSourcePage,eventId:`cart:${body.requestId}`});
+  const db = adminDb();
   const id = createHash('sha256').update(`${uid}:${body.requestId}`).digest('hex');
   const ref = db.doc(`moverOrders/${id}`);
-  const fingerprint = createHash('sha256').update(JSON.stringify({ items: parsed.data, phone, consent: body.smsConsent === true, useCredit: body.useCredit === true })).digest('hex');
+  const fingerprint = createHash('sha256').update(JSON.stringify({ items: cart, phone, consent: body.smsConsent === true, useCredit: body.useCredit === true })).digest('hex');
   const order = await db.runTransaction(async tx => {
     const saved = (await tx.get(ref)).data();
     if (saved) {

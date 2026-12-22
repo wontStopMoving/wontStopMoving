@@ -4,3 +4,6 @@ cd39d5951b9215ab83e11cf7752924554cdf386b:tests/support-integration.test.mjs:gene
 27b13af2462ea9d00c10dc619841bdb5b2c97d21:tests/support-integration.test.mjs:generic-api-key:1152
 1aca142e71b6789eeca26defdb474b9382779693:tests/run-support-integration.mjs:generic-api-key:12
 2ad5a0eb758a32f0f79336939c2f5d56a5874990:src/firebase/config.ts:gcp-api-key:4
+# Reviewed 2026-12-21: a made-up download token in two tests, since replaced by a placeholder.
+bc553fda3d927d33c5575887d703a0cb8baa0b96:tests/validators.test.mjs:generic-api-key:105
+bc553fda3d927d33c5575887d703a0cb8baa0b96:tests/rules.test.mjs:generic-api-key:58

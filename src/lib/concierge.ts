@@ -15,7 +15,7 @@ export const CONCIERGE_SERVICES = {
   'auto-transport': { label: 'Car shipping', blurb: 'Ship a car to your new city.' },
 } as const;
 export type ConciergeService = keyof typeof CONCIERGE_SERVICES;
-export const isConciergeService = (v: unknown): v is ConciergeService => typeof v === 'string' && v in CONCIERGE_SERVICES;
+export const isConciergeService = (v: unknown): v is ConciergeService => typeof v === 'string' && Object.hasOwn(CONCIERGE_SERVICES, v);
 
 export const CONCIERGE_STATUSES = { new: 'New', introduced: 'Partner introduced', booked: 'Booked', closed: 'Closed' } as const;
 export type ConciergeStatus = keyof typeof CONCIERGE_STATUSES;

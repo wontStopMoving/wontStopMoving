@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { allow, clientIp } from '@/lib/server/rate-limit';
-import { readJson } from '@/lib/server/auth';
-import { normalizeAuditUrl, runSiteAudit } from '@/lib/site-auditor';
+import { errorResponse, readJson } from '@/lib/server/auth';
+import { AuditError, normalizeAuditUrl, runSiteAudit } from '@/lib/site-auditor';
 
 export const maxDuration = 30;
 
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Could not unlock your Fix Pack.';
-    return NextResponse.json({ error: msg }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    if (error instanceof AuditError) return NextResponse.json({ error: error.message }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    return errorResponse(error);
   }
 }

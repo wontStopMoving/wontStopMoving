@@ -1,10 +1,12 @@
 // Firestore rules tests. Run with:
 //   firebase emulators:exec --only firestore --project demo-wsm "npm run test:rules"
 import { test, before, after, beforeEach } from 'node:test';
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, getDoc, getDocs, addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, addDoc, collection, collectionGroup, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { TERMS_VERSION, TERMS_DOCUMENT_PATH, termsAcceptance } from '../src/lib/terms.ts';
+import { firebaseConfig } from '../src/firebase/config.ts';
 
 let env;
 before(async () => {
@@ -52,6 +54,46 @@ test('provider pricing cannot be saved below $45/hour or a two-hour minimum, inc
     await assertSucceeds(updateDoc(doc(as(uid),'providers/prov'),{hourlyRate:45,minimumHours:2}));
   }
   await assertFails(setDoc(doc(as('new-provider'),'providers/new-provider'),{status:'pending',hourlyRate:10,minimumHours:2}));
+});
+
+const storedFile = (uid, folder = 'verifications') => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/${folder}%2F${uid}%2FidFront_1765843200000_My_ID.jpg?alt=media&token=fixture`;
+// Every one of these would open somewhere other than the owner's own uploads.
+const unsafeLinks = uid => [
+  'javascript:alert(document.domain)', ' javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'https://example.com/id.jpg', 'uploaded:id.jpg', '', 7, { href: storedFile(uid) },
+  storedFile(uid).replace('https:', 'http:'), storedFile('someone-else'), storedFile(uid, 'claims'),
+  storedFile(uid).replace(firebaseConfig.storageBucket, 'attacker.appspot.com'), `${storedFile(uid)}/../../../../v0/b/attacker/o/page.html`, `javascript:alert(1)//${storedFile(uid)}`,
+];
+
+test('providers can only save document links to their own uploads', async () => {
+  const mine = doc(as('prov'), 'providers/prov');
+  for (const field of ['onboarding.insuranceUrl', 'onboarding.selfieUrl', 'onboarding.idFrontUrl', 'onboarding.idBackUrl', 'insuranceDocs']) {
+    for (const link of unsafeLinks('prov')) await assertFails(updateDoc(mine, { [field]: link }));
+    await assertSucceeds(updateDoc(mine, { [field]: storedFile('prov') }));
+  }
+  // The dashboard writes the whole onboarding map, then the same fields one by one.
+  await assertFails(setDoc(mine, { onboarding: { insuranceUploaded: true, insuranceUrl: 'javascript:alert(1)' } }, { merge: true }));
+  await assertSucceeds(setDoc(mine, { onboarding: { insuranceUploaded: true, insuranceUrl: storedFile('prov', 'providers'), insurancePath: 'verifications/prov/x' } }, { merge: true }));
+  const signup = link => setDoc(doc(as('fresh'), 'providers/fresh'), { status: 'pending', ...(link ? { onboarding: { insuranceUrl: link } } : {}) });
+  await assertFails(signup('javascript:alert(1)'));
+  await assertSucceeds(signup());
+});
+
+test('an unusable link already on file does not block a provider from other edits', async () => {
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'providers/prov'), { 'onboarding.insuranceUrl': 'uploaded:coi.pdf' }));
+  const mine = doc(as('prov'), 'providers/prov');
+  await assertSucceeds(updateDoc(mine, { bio: 'Updated' }));
+  await assertFails(updateDoc(mine, { 'onboarding.insuranceUrl': 'uploaded:other.pdf' }));
+  await assertSucceeds(updateDoc(mine, { 'onboarding.insuranceUrl': storedFile('prov') }));
+});
+
+test('applicants can only save document links to their own uploads', async () => {
+  await assertSucceeds(setDoc(doc(as('crew'), 'employees/crew'), { status: 'applicant' }));
+  const mine = doc(as('crew'), 'employees/crew');
+  for (const field of ['selfie', 'idFront', 'idBack']) {
+    for (const link of unsafeLinks('crew')) await assertFails(updateDoc(mine, { [`verification.${field}`]: link }));
+    await assertSucceeds(updateDoc(mine, { 'verification.idType': 'passport', [`verification.${field}`]: storedFile('crew', 'applicants'), [`verification.${field}At`]: '2026-12-21T00:00:00.000Z' }));
+  }
+  await assertFails(setDoc(doc(as('fresh'), 'employees/fresh'), { status: 'applicant', verification: { selfie: 'javascript:alert(1)' } }));
 });
 
 test('custom quotes are private until claimed and their pricing and scope cannot be rewritten in browsers', async () => {
@@ -250,6 +292,21 @@ test('quotes: only for yourself, starting as new; no reassigning or status chang
   await assertSucceeds(setDoc(doc(as('boss'), 'quotes/q-admin'), { customerId: 'cust', status: 'new', adjustedTotal: 900, adjustedBy: 'boss' }));
 });
 
+test('a quote is locked for its customer once staff price it, a checkout starts or it is closed', async () => {
+  const quote = { customerId: 'cust', status: 'new', moveSize: 'studio', pickupZip: '94110', dropoffZip: '94607' };
+  const locked = { priced: { adjustedTotal: 900 }, open: { checkoutSessionId: 'cs_1', paymentStatus: 'pending' }, failed: { checkoutSessionId: 'cs_1', paymentStatus: 'failed' }, paid: { status: 'processed', checkoutSessionId: 'cs_1', paymentStatus: 'paid' }, expired: { status: 'expired' } };
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'quotes/open-to-edits'), quote);
+    for (const [id, state] of Object.entries(locked)) await setDoc(doc(ctx.firestore(), `quotes/${id}`), { ...quote, ...state });
+  });
+  const changes = [{ dropoffZip: '10001' }, { dropoffAddress: '1 Far Away Ave, 10001' }, { moveDate: '2027-01-01' }, { moveSize: '4br+' }, { details: '{}' }, { preferredProviderId: 'other' }];
+  for (const change of changes) {
+    await assertSucceeds(updateDoc(doc(as('cust'), 'quotes/open-to-edits'), change));
+    for (const id of Object.keys(locked)) await assertFails(updateDoc(doc(as('cust'), `quotes/${id}`), change));
+  }
+  await assertSucceeds(updateDoc(doc(as('boss'), 'quotes/priced'), { moveDate: '2027-01-01' }));
+});
+
 test('customer quotes reject missing or forged agreement metadata and preserve acceptance on edits', async () => {
   const db = as('cust');
   const ref = doc(db, 'quotes/terms-quote');
@@ -280,10 +337,17 @@ test('browser admins cannot invent another customer agreement or rewrite a booki
   await assertSucceeds(updateDoc(doc(boss, 'jobs/j1'), { employeeIds: ['crew'] }));
 });
 
-test('job chat: participants post only as themselves', async () => {
-  await assertSucceeds(addDoc(collection(as('prov'), 'jobs/j1/messages'), { senderId: 'prov', text: 'On my way' }));
-  await assertFails(addDoc(collection(as('prov'), 'jobs/j1/messages'), { senderId: 'cust', text: 'Fake' }));
-  await assertFails(addDoc(collection(as('other'), 'jobs/j1/messages'), { senderId: 'other', text: 'Not on this job' }));
+test('job chat: participants post plain text, as themselves, at the server time', async () => {
+  const message = { senderId: 'prov', text: 'On my way', createdAt: serverTimestamp() };
+  const send = (uid, data) => addDoc(collection(as(uid), 'jobs/j1/messages'), data);
+  await assertSucceeds(send('prov', message));
+  await assertSucceeds(send('cust', { ...message, senderId: 'cust', text: 'x'.repeat(2000) }));
+  await assertSucceeds(send('prov', { ...message, senderName: 'Crew' })); // Tabs opened before the chat dropped names still send one.
+  await assertFails(send('prov', { ...message, senderId: 'cust' }));
+  await assertFails(send('other', { ...message, senderId: 'other' })); // Not on this job.
+  const { createdAt, ...undated } = message;
+  for (const bad of [undated, { ...message, createdAt: 'now' }, { ...message, createdAt: Timestamp.fromMillis(0) }, { ...message, text: '' }, { ...message, text: 'x'.repeat(2001) },
+    { ...message, text: { html: 'Hi' } }, { ...message, senderName: 'x'.repeat(201) }, { ...message, senderName: 5 }, { ...message, fromStaff: true }]) await assertFails(send('prov', bad));
 });
 
 test('agent, competitor and admin-invite records are server-only, and nobody can sign themselves up as an agent', async () => {
@@ -394,7 +458,7 @@ test('employee applicants cannot set their own status or admin fields (GHSA-7gq9
   await assertSucceeds(setDoc(doc(as('cand'), 'employees/cand'), { id: 'cand', userId: 'cand', status: 'applicant', onboardingStep: 2, applicationAcknowledgment: ack, createdAt: serverTimestamp() }));
   // The details and ID-upload steps still work.
   await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { city: 'Oakland', state: 'CA', zipCode: '94607', hasDotVehicle: false, onboardingStep: 3 }));
-  await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { 'verification.idType': 'drivers_license', 'verification.selfie': 'https://firebasestorage.googleapis.com/x', onboardingStep: 4, status: 'applicant' }));
+  await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { 'verification.idType': 'drivers_license', 'verification.selfie': storedFile('cand', 'applicants'), onboardingStep: 4, status: 'applicant' }));
   for (const change of [{ status: 'active' }, { status: 'training' }, { assignedJobIds: ['j1'] }, { region: 'CA' }, { statusUpdatedBy: 'boss' }]) {
     await assertFails(updateDoc(doc(as('cand'), 'employees/cand'), change), JSON.stringify(change));
   }
@@ -433,4 +497,77 @@ test('staff lead notes are server-only: customers can read their quote but never
   await assertFails(setDoc(doc(as('boss'), 'leadStaffNotes/q-x'), { notes: [] }));
   // Customers still cannot write staff notes onto their own quote.
   await assertFails(updateDoc(doc(as('cust'), 'quotes/q-notes'), { leadNotes: [{ text: 'x' }] }));
+});
+
+// Every record type with a rule, and exactly who may do what with one.
+// n = not signed in, s = a stranger, c = the customer, p = the provider,
+// e = the crew member, a = an admin. The tests above cover what they may change.
+const everyone = 'nscpea', signedIn = 'scpea', team = 'cpea';
+const ACCESS = {
+  'users/cust': { get: 'ca', list: 'a', create: 'a', update: 'ca', delete: 'a' },
+  'employees/crew': { get: 'ea', list: 'a', create: 'a', update: 'ea', delete: 'a' },
+  'providers/prov': { get: 'pa', list: 'a', create: 'a', update: 'pa', delete: 'a' },
+  'providers/prov/reviews/done': { get: everyone, list: everyone, create: '', update: 'a', delete: 'a' },
+  'announcements/news': { get: signedIn, list: signedIn, create: 'a', update: 'a', delete: 'a' },
+  'applications/app1': { get: 'a', list: 'a', create: '', update: 'a', delete: 'a' },
+  'quotes/q1': { get: 'ca', list: 'a', create: 'a', update: 'ca', delete: 'a' },
+  'jobs/j1': { get: team, list: 'a', create: 'a', update: 'a', delete: 'a' },
+  'jobs/j1/messages/m1': { get: team, list: team, create: '', update: '', delete: '' },
+  'jobSecrets/j1': { get: 'ca', list: 'a', create: '', update: '', delete: '' },
+  'providerSmsPreferences/prov': { get: 'pa', list: 'a', create: '', update: '', delete: '' },
+  'leadStaffNotes/q1': { get: '', list: '', create: '', update: '', delete: '' },
+};
+
+test('access table: each kind of person can do exactly what is listed for every record type', async () => {
+  const records = {
+    'users/cust': { role: 'customer', email: 'cust@example.com' }, 'employees/crew': { status: 'active' }, 'providers/prov': { status: 'approved' },
+    'providers/prov/reviews/done': { rating: 5 }, 'announcements/news': { title: 'Hi' }, 'applications/app1': { name: 'Candidate' }, 'quotes/q1': { customerId: 'cust', status: 'new' },
+    'jobs/j1': { customerId: 'cust', providerIds: ['prov'], employeeIds: ['crew'], status: 'confirmed' }, 'jobs/j1/messages/m1': { senderId: 'cust', text: 'Hi' },
+    'jobSecrets/j1': { customerId: 'cust', releaseCode: '123456' }, 'providerSmsPreferences/prov': { enabled: true }, 'leadStaffNotes/q1': { notes: [] },
+  };
+  const people = { n: env.unauthenticatedContext().firestore(), s: as('other'), c: as('cust'), p: as('prov'), e: as('crew'), a: as('boss') };
+  const actions = { get: getDoc, list: ref => getDocs(ref.parent), create: ref => addDoc(ref.parent, { note: 'x' }), update: ref => updateDoc(ref, { note: 'x' }), delete: deleteDoc };
+  const restore = path => env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), path), records[path]));
+  for (const path of Object.keys(ACCESS)) await restore(path);
+  for (const [path, allowed] of Object.entries(ACCESS)) {
+    for (const [action, run] of Object.entries(actions)) {
+      for (const [who, client] of Object.entries(people)) {
+        const attempt = run(doc(client, path)), may = allowed[action].includes(who);
+        await (may ? assertSucceeds(attempt) : assertFails(attempt)).catch(error => assert.fail(`${who} ${action} ${path} should be ${may ? 'allowed' : 'refused'}: ${error.message}`));
+        if (may && ['update', 'delete'].includes(action)) await restore(path);
+      }
+    }
+  }
+  // A new rule has to be added to the table before this passes again.
+  const ruled = [...readFileSync('firestore.rules', 'utf8').matchAll(/match \/(\w+)\/\{\w+\}/g)].map(match => match[1]).filter(name => name !== 'databases');
+  assert.deepEqual(new Set(Object.keys(ACCESS).map(path => path.split('/').at(-2))), new Set(ruled));
+});
+
+test('lists: people can only query their own moves and quotes', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'jobs/theirs'), { customerId: 'other', providerIds: ['other-crew'], employeeIds: ['other-hand'], status: 'confirmed' });
+    await setDoc(doc(ctx.firestore(), 'quotes/theirs'), { customerId: 'other', status: 'new' });
+    await setDoc(doc(ctx.firestore(), 'quotes/mine'), { customerId: 'cust', status: 'new' });
+  });
+  const find = (uid, name, ...filter) => getDocs(query(collection(as(uid), name), where(...filter)));
+  for (const [uid, name, field, op, theirs] of [['cust', 'jobs', 'customerId', '==', 'other'], ['prov', 'jobs', 'providerIds', 'array-contains', 'other-crew'], ['crew', 'jobs', 'employeeIds', 'array-contains', 'other-hand'], ['cust', 'quotes', 'customerId', '==', 'other']]) {
+    const mine = await assertSucceeds(find(uid, name, field, op, uid));
+    assert.ok(mine.size > 0 && mine.docs.every(found => found.id !== 'theirs'));
+    await assertFails(find(uid, name, field, op, theirs));
+    await assertFails(find(uid, name, 'status', 'in', ['confirmed', 'new']));
+  }
+  // Nobody can sweep up every job's chat or every provider's reviews at once.
+  for (const uid of ['cust', 'prov', 'crew', 'boss']) for (const name of ['messages', 'reviews']) await assertFails(getDocs(collectionGroup(as(uid), name)));
+});
+
+test('every collection the server keeps for itself is closed to browsers, admins included', async () => {
+  const used = new Set(['not-invented-yet']);
+  for (const file of globSync('src/{app/api,lib/server}/**/*.ts')) {
+    for (const match of readFileSync(file, 'utf8').matchAll(/\.collection\(\s*['"`]([\w-]+)['"`]\)|\.doc\(\s*['"`]([\w-]+)\//g)) used.add(match[1] ?? match[2]);
+  }
+  const closed = [...used].filter(name => !Object.keys(ACCESS).some(path => path.startsWith(`${name}/`)));
+  assert.ok(closed.length > 50, `Found only ${closed.length} server collections. Has the way the code names them changed?`);
+  await Promise.all(closed.flatMap(name => ['cust', 'boss'].flatMap(uid => [
+    assertFails(getDoc(doc(as(uid), name, uid))), assertFails(getDocs(collection(as(uid), name))), assertFails(setDoc(doc(as(uid), name, uid), { uid })),
+  ])));
 });

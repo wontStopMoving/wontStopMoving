@@ -1,10 +1,11 @@
 import { BUSINESS_CONTACT } from '@/lib/business-contact';
 import { createHash, randomBytes } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { adminDb } from './firebase-admin';
+import { adminAuth, adminDb } from './firebase-admin';
 import { enqueueEmail } from './notifications';
-import { MOVE_PRICING } from '@/lib/pricing';
-import { dueFollowUpStep, followUpEmail, FOLLOW_UP_MAX_AGE_HOURS } from '@/lib/quote-followups';
+import { allowShared } from './rate-limit';
+import { moveSizeLabel } from '@/lib/pricing';
+import { dueFollowUpStep, followUpEmail, FOLLOW_UP_MAX_AGE_HOURS, quoteEmailFacts } from '@/lib/quote-followups';
 
 const ORIGIN = 'https://wontstopmoving.com';
 const PHONE = BUSINESS_CONTACT.phoneNumeric;
@@ -12,6 +13,20 @@ const MAX_PER_RUN = 50;
 
 /** Suppression list key: a hash, so the list never stores raw addresses as IDs. */
 export const suppressionId = (email: string) => createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+
+/**
+ * Quote emails go to the sign-in address of the customer's account, never to
+ * the address typed into the quote. Empty for leads without an account.
+ */
+export async function quoteRecipient(customerId: unknown): Promise<string> {
+  if (typeof customerId !== 'string' || !customerId) return '';
+  try {
+    return (await adminAuth().getUser(customerId)).email?.trim().toLowerCase() || '';
+  } catch (error) {
+    if ((error as { code?: string }).code === 'auth/user-not-found') return '';
+    throw error;
+  }
+}
 
 /**
  * Sends the follow-up emails that are due. Run hourly by Cloud Scheduler.
@@ -25,14 +40,16 @@ export async function runQuoteFollowUps(nowMs = Date.now()) {
   for (const doc of snap.docs) {
     if (sent >= MAX_PER_RUN) break;
     const q = doc.data();
-    if (q.isCustomQuote) continue;
-    const email = typeof q.email === 'string' ? q.email.trim().toLowerCase() : '';
-    const base = { createdAtMs: q.createdAt?.toMillis?.() ?? null, sentStep: Number(q.followUpStep || 0), hasEmail: !!email, booked: q.status === 'processed' || q.paymentStatus === 'paid', lost: q.leadStatus === 'lost', stopped: q.followUpsStopped === true, suppressed: false };
+    // Website audit leads are saved as quotes too. They have no account and no move to book.
+    if (q.isCustomQuote || !q.customerId) continue;
+    const base = { createdAtMs: q.createdAt?.toMillis?.() ?? null, sentStep: Number(q.followUpStep || 0), hasEmail: true, booked: q.status === 'processed' || q.paymentStatus === 'paid', lost: q.leadStatus === 'lost', stopped: q.followUpsStopped === true, suppressed: false };
     if (dueFollowUpStep(base, nowMs) === null) continue;
     try {
-      const suppressed = (await db.doc(`emailSuppressions/${suppressionId(email)}`).get()).exists;
-      const step = dueFollowUpStep({ ...base, suppressed }, nowMs);
-      if (step === null) { skipped++; continue; }
+      const email = await quoteRecipient(q.customerId);
+      const suppressed = !!email && (await db.doc(`emailSuppressions/${suppressionId(email)}`).get()).exists;
+      const step = dueFollowUpStep({ ...base, hasEmail: !!email, suppressed }, nowMs);
+      // One reminder a day per customer, however many quotes they have open.
+      if (step === null || !(await allowShared(`quote-reminder:${q.customerId}`, 1, 24 * 3600000))) { skipped++; continue; }
       // One unsubscribe token per quote, kept on the quote (server-only field).
       const token = await db.runTransaction(async tx => {
         const current = (await tx.get(doc.ref)).data() || {};
@@ -43,10 +60,7 @@ export async function runQuoteFollowUps(nowMs = Date.now()) {
       });
       if (!token) { skipped++; continue; }
       const params = `q=${encodeURIComponent(doc.id)}&t=${token}`;
-      const message = followUpEmail(step, {
-        name: q.name, moveLabel: MOVE_PRICING[q.moveSize]?.description || 'Your move',
-        route: `${q.pickupZip || q.pickupAddress || '?'} → ${q.dropoffZip || q.dropoffAddress || '?'}`, moveDate: q.moveDate, total: Number(q.estimatedTotal || 0),
-      }, { bookUrl: `${ORIGIN}/dashboard/customer/quotes`, quoteUrl: `${ORIGIN}/quote`, unsubscribeUrl: `${ORIGIN}/unsubscribe?${params}`, phone: PHONE, postalAddress: process.env.BUSINESS_POSTAL_ADDRESS });
+      const message = followUpEmail(step, { ...quoteEmailFacts(q), moveLabel: moveSizeLabel(q.moveSize) || 'Your move' }, { bookUrl: `${ORIGIN}/dashboard/customer/quotes`, quoteUrl: `${ORIGIN}/quote`, unsubscribeUrl: `${ORIGIN}/unsubscribe?${params}`, phone: PHONE, postalAddress: process.env.BUSINESS_POSTAL_ADDRESS });
       await enqueueEmail(`followup:${doc.id}:${step}`, { category: 'follow-up', referenceId: doc.id, to: email, ...message, unsubscribeUrl: `${ORIGIN}/api/unsubscribe?${params}` });
       sent++;
     } catch (error) {

@@ -24,7 +24,8 @@ export async function GET(req: Request) {
     if (!found) return NextResponse.json({ error: 'We couldn’t find that address. Try adding the city and state, or just a ZIP code.' }, { status: 404 });
     center = found.center; cityKey = found.cityKey; place = found.label;
   } else {
-    const lat = Number(p.get('lat')), lng = Number(p.get('lng'));
+    // A missing or empty value must not read as 0, which is a real place in the ocean.
+    const lat = Number(p.get('lat')?.trim() || NaN), lng = Number(p.get('lng')?.trim() || NaN);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return NextResponse.json({ error: 'Enter your address or ZIP code.' }, { status: 400 });
     center = [lat, lng];
   }

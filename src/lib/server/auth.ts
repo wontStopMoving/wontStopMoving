@@ -103,5 +103,6 @@ export function siteOrigin(req: Request): string {
   return ALLOWED_ORIGINS.includes(origin) ? origin : "https://wontstopmoving.com";
 }
 
+/** A record ID from a request. Firestore reserves names like `__this__` and fails on them. */
 export const isId = (value: unknown, min = 1): value is string =>
-  typeof value === "string" && value.length >= min && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
+  typeof value === "string" && value.length >= min && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value) && !/^__.*__$/.test(value);

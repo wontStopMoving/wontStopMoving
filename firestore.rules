@@ -95,6 +95,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Applicants and providers save the links to their own uploads, and staff
+    // open them. A new link must be a file in that person's own storage folder.
+    // The page that opens one checks again: src/lib/document-link.ts.
+    function documentLinkOk(field, saved, uid) {
+      let link = request.resource.data.get(field, null);
+      return link == null || link == saved.get(field, null) || (link is string && link.matches(
+        'https://firebasestorage[.]googleapis[.]com/v0/b/studio-6652665935-1850d[.]firebasestorage[.]app/o/(verifications|providers|applicants)%2F'
+        + uid + '%2F[-A-Za-z0-9._~!*()%?=&]+'));
+    }
+    function employeeDocumentsOk(saved, uid) {
+      return documentLinkOk(['verification', 'selfie'], saved, uid) &&
+        documentLinkOk(['verification', 'idFront'], saved, uid) &&
+        documentLinkOk(['verification', 'idBack'], saved, uid);
+    }
+    function providerDocumentsOk(saved, uid) {
+      return documentLinkOk(['onboarding', 'insuranceUrl'], saved, uid) &&
+        documentLinkOk(['onboarding', 'selfieUrl'], saved, uid) &&
+        documentLinkOk(['onboarding', 'idFrontUrl'], saved, uid) &&
+        documentLinkOk(['onboarding', 'idBackUrl'], saved, uid) &&
+        documentLinkOk(['insuranceDocs'], saved, uid);
+    }
+
     // Fields only admins (in the browser) or the server set on an employee record.
     function employeeServerFields() {
       return ['region', 'assignedJobIds', 'statusUpdatedBy', 'statusUpdatedAt'];
@@ -114,12 +136,14 @@ service cloud.firestore {
         isOwner(employeeUid) &&
         // Applicants start as applicants; admins move them to training or active.
         request.resource.data.get('status', 'applicant') == 'applicant' &&
-        !request.resource.data.keys().hasAny(employeeServerFields())
+        !request.resource.data.keys().hasAny(employeeServerFields()) &&
+        employeeDocumentsOk({}, employeeUid)
       ));
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['applicationAcknowledgment']) && (isAdmin() || (
         isOwner(employeeUid) &&
         (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(employeeServerFields())
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(employeeServerFields()) &&
+        employeeDocumentsOk(resource.data, employeeUid)
       ));
       allow delete: if isAdmin();
     }
@@ -152,11 +176,13 @@ service cloud.firestore {
         request.resource.data.get('rating', 0) == 0 &&
         request.resource.data.get('reviewCount', 0) == 0 &&
         request.resource.data.get('isEmployee', false) == false &&
-        !request.resource.data.keys().hasAny(providerAdminOnlyFields())
+        !request.resource.data.keys().hasAny(providerAdminOnlyFields()) &&
+        providerDocumentsOk({}, providerUid)
       ));
       allow update: if (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['hourlyRate', 'minimumHours']) || providerPricingValid(request.resource.data)) && (isAdmin() || (
         isOwner(providerUid) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(providerProtectedFields())
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(providerProtectedFields()) &&
+        providerDocumentsOk(resource.data, providerUid)
       ));
       allow delete: if isAdmin();
 
@@ -200,8 +226,10 @@ service cloud.firestore {
         acceptedCurrentTerms(request.resource.data.get('termsAcceptance', {}), 'quote') &&
         !request.resource.data.keys().hasAny(quotePaymentFields()) &&
         !request.resource.data.keys().hasAny(quoteStaffFields())));
-      // Customers may edit their quote's details, but not reassign it or change its status.
+      // Customers may edit their quote's details, but not reassign it or change its status,
+      // and not once staff have priced it or a checkout has started: they pay for what was priced.
       allow update: if (!resource.data.get('isCustomQuote', false) || (isAdmin() && changedOnly(['status']))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isCustomQuote', 'pricing', 'expiresAt', 'createdBy', 'openedAt', 'termsAcceptance', 'bookingTermsAcceptance']) && (isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid &&
+        resource.data.status == 'new' && !resource.data.keys().hasAny(['adjustedTotal', 'checkoutSessionId', 'paymentStatus']) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['customerId', 'status', 'checkoutSessionId', 'paymentStatus', 'paymentFailedAt', 'leadStatus', 'assignedTo', 'assignedAt', 'firstContactAt', 'lastContactAt', 'lostReason', 'lostBy', 'lostAt', 'leadNotifiedAt', 'followUpStep', 'followUpSentAt', 'followUpToken', 'followUpsStopped', 'followUpsStoppedReason', 'followUpsStoppedAt', 'leadSource', 'referralCode', 'leadNotes', 'adjustedTotal', 'adjustedBy', 'adjustedAt', 'adjustments'])));
       allow delete: if isAdmin();
     }
@@ -236,8 +264,13 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if isSignedIn() && canAccessJob(id);
-        // Messages must be sent under the sender's own ID.
-        allow create: if isSignedIn() && canAccessJob(id) && request.resource.data.senderId == request.auth.uid;
+        // Sent under the sender's own ID, as text, now. Pages label the sender from the
+        // job; senderName is only still accepted from tabs opened before that change.
+        allow create: if isSignedIn() && canAccessJob(id) && request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.keys().hasOnly(['text', 'senderId', 'senderName', 'createdAt']) &&
+          request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000 &&
+          request.resource.data.get('senderName', '') is string && request.resource.data.get('senderName', '').size() <= 200 &&
+          request.resource.data.createdAt == request.time;
       }
     }
 
