@@ -91,3 +91,9 @@ export async function allowShared(key: string, limit: number, windowMs: number):
     return false;
   }
 }
+
+/**
+ * Forms accept any phone number, so one visitor can only set off texts from a
+ * few forms a day. The form itself still saves; only its texts are skipped.
+ */
+export const allowFormTexts = (req: Request) => allowShared(`form-texts:${clientIp(req)}`, 5, 24 * 3600_000);

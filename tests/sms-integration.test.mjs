@@ -69,6 +69,41 @@ test('contact form saves opt-in or decline without disclosing consent on support
  assert.equal((await fetch(`${base}/api/support`,post({...body,email:`decline-${randomUUID()}@example.com`,phone:'',smsConsent:false},''))).status,201);
 });
 
+test('one visitor sets off texts from five forms a day; every later form still saves without them', async () => {
+  const from = ip => ({ 'X-Forwarded-For': ip }), send = (path, body, ip, auth = token) => { const init = post(body, auth); return fetch(`${base}${path}`, { ...init, headers: { ...init.headers, ...from(ip) } }); };
+  const optIn = { smsConsent: true, smsDisclosureVersion: SMS_DISCLOSURE_VERSION, smsSourcePage: '/contact' };
+  const texts = async subject => (await db.collection('smsOutbox').where('subject', '==', subject).get()).docs.map(doc => doc.data().referenceKind).sort();
+  const contact = async (ip, extra = {}) => {
+    // A new email address and number each time, as a script would send them.
+    const response = await send('/api/support', { name: 'Fictional customer', email: `limit-${randomUUID()}@example.com`, phone: '5555550177', subject: 'Text limit check', message: 'A fictional local message for the text limit.', ...optIn, ...extra }, ip, '');
+    assert.equal(response.status, 201);
+    const { ticketId } = await response.json();
+    assert.equal((await db.doc(`supportTickets/${ticketId}`).get()).data().subject, 'Text limit check');
+    return texts(`ticket:${ticketId}`);
+  };
+  const quote = async ip => {
+    const id = `sms-limit-${randomUUID()}`;
+    await db.doc(`quotes/${id}`).set({ customerId: uid, status: 'new', phone, estimatedTotal: 500, createdAt: Timestamp.now() });
+    const seen = await texts(subject());
+    assert.equal((await send('/api/leads/new', { quoteId: id, ...optIn }, ip)).status, 200);
+    assert.ok((await db.doc(`quotes/${id}`).get()).data().leadNotifiedAt); // The team and the customer are still emailed.
+    assert.equal((await profile().get()).data().enabled, true); // And the choice to get texts is still saved.
+    return (await texts(subject())).length - seen.length;
+  };
+  const [visitor, other] = [1, 2].map(n => `2001:db8:${n}:${randomUUID().slice(0, 4)}::1`); // New ones each run: the limit lasts all day.
+  assert.deepEqual(await contact(visitor, { smsConsent: false }), []); // Forms without texts don't count.
+  assert.equal(await quote(visitor), 2);
+  for (let i = 0; i < 4; i++) assert.deepEqual(await contact(visitor), ['consent', 'support']);
+  assert.deepEqual(await contact(visitor), []);
+  assert.equal(await quote(visitor), 0);
+  const before = (await texts(subject())).length;
+  assert.equal((await send('/api/sms/preferences', { phone, ...optIn }, visitor)).status, 200);
+  assert.equal((await texts(subject())).length, before);
+  assert.deepEqual(await contact(other), ['consent', 'support']); // Everyone else is unaffected.
+  assert.equal((await send('/api/sms/preferences', { phone, ...optIn }, other)).status, 200);
+  assert.equal((await texts(subject())).length, before + 1);
+});
+
 test('voice and administrative phone surfaces fail closed before activation and authorization',async()=>{
  assert.equal((await fetch(`${base}/api/admin/phone`)).status,401);assert.equal((await fetch(`${base}/api/admin/phone`,{headers:{Authorization:`Bearer ${token}`}})).status,403);
  const p={AccountSid:'AC'+'1'.repeat(32),CallSid:'CA'+'5'.repeat(32),From:phone,To:'+18887416683'};

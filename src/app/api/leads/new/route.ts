@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { errorResponse, HttpError, isId, readJson, requireUser } from '@/lib/server/auth';
 import { notifyNewLead } from '@/lib/server/leads';
+import { allowFormTexts } from '@/lib/server/rate-limit';
 
 /**
  * Called by the quote form right after a customer saves a quote, so the
@@ -22,8 +23,9 @@ export async function POST(req: Request) {
     const created = q.createdAt?.toMillis?.() ?? Date.now();
     if (Date.now() - created > 60 * 60 * 1000) return NextResponse.json({ notified: false });
     if (typeof body.smsConsent === 'boolean') await saveSmsConsent({subject:`user:${user.uid}`,customerId:user.uid,phone:q.phone,consent:body.smsConsent,version:body.smsDisclosureVersion,source:'quote_form',sourcePage:body.smsSourcePage,eventId:`quote:${quoteId}`});
-    if(body.smsConsent===true)await queueConsentConfirmation(`user:${user.uid}`).catch(()=>{});
-    await notifyNewLead(quoteId);
+    const mayText = body.smsConsent === true && await allowFormTexts(req);
+    if (mayText) await queueConsentConfirmation(`user:${user.uid}`).catch(()=>{});
+    await notifyNewLead(quoteId, mayText);
     return NextResponse.json({ notified: true });
   } catch (error) { return errorResponse(error); }
 }
