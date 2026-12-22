@@ -10,6 +10,8 @@ import { cleanLocation } from '../src/lib/job-activity.ts';
 import { cleanLeadSource } from '../src/lib/attribution.ts';
 import { normalizeSmsPhone, smsSourcePage } from '../src/lib/sms-consent.ts';
 import { normalizeGiftCode, isGiftCodeCore } from '../src/lib/rewards.ts';
+import { uploadedDocumentUrl } from '../src/lib/document-link.ts';
+import { firebaseConfig } from '../src/firebase/config.ts';
 
 const RUNS = { numRuns: 1000, seed: 225 };
 // What JSON.parse can produce, plus the field names the cleaners look for.
@@ -95,5 +97,18 @@ test('gift codes: normalized to the code alphabet; a valid core has 8 allowed ch
   fc.assert(fc.property(fc.oneof(json, fc.string()), raw => {
     const core = normalizeGiftCode(raw);
     return /^[A-Z0-9]*$/.test(core) && (!isGiftCodeCore(core) || /^[A-HJ-NP-Z2-9]{8}$/.test(core));
+  }), RUNS);
+});
+
+test('document links: only a file in the owner\'s own folder in our storage is ever opened', () => {
+  const folder = `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2Fprov%2F`;
+  const file = `${folder}idFront_1765843200000_My_ID.jpg?alt=media&token=2f6a1c9e-0b1d-4c58-9a51-6a0c9d1f7e10`;
+  assert.equal(uploadedDocumentUrl(file, 'prov'), file);
+  assert.equal(uploadedDocumentUrl(file, 'someone-else'), null);
+  // Whatever is saved, the browser must end up inside that folder.
+  const near = fc.tuple(fc.constantFrom('', 'javascript:', 'https://evil.example/?', folder, file, folder.replace('https', 'http')), fc.string(), fc.constantFrom('', '/../../x', '\\..\\..\\x', '#', '\n', file)).map(parts => parts.join(''));
+  fc.assert(fc.property(fc.oneof(json, fc.webUrl(), near), link => {
+    const url = uploadedDocumentUrl(link, 'prov');
+    return url === null || (url === link && new URL(url).href.startsWith(folder));
   }), RUNS);
 });

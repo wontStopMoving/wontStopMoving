@@ -154,6 +154,21 @@ test('admin can confirm a state filing without leaving mover outreach @mobile', 
   await expect(row.getByText('Pennsylvania Department of State')).toBeVisible();
 });
 
+test('admin opens a provider document only from that provider\'s own uploads', async ({ page }) => {
+  const good = `fixture-docs-${randomUUID()}`, bad = `fixture-docs-${randomUUID()}`;
+  const file = (owner: string) => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2F${owner}%2Fcoi_1_scan.pdf?alt=media&token=fixture`;
+  await signInPortal(page, 'admin', db => Promise.all([
+    db.doc(`providers/${good}`).set({ status: 'pending', businessName: 'Readable documents', onboarding: { insuranceUrl: file(good), idFrontUrl: file(good) } }),
+    db.doc(`providers/${bad}`).set({ status: 'pending', businessName: 'Unsafe documents', onboarding: { insuranceUploaded: true, insuranceUrl: 'javascript:void(0)', idFrontUrl: file(good) } }),
+  ]));
+  await page.goto('/dashboard/admin/providers');
+  for (const name of ['View COI', /^View ID/]) await expect(page.locator(`#provider-${good}`).getByRole('link', { name })).toHaveAttribute('href', file(good));
+  const unsafe = page.locator(`#provider-${bad}`);
+  for (const name of ['COI', 'ID']) await expect(unsafe.getByText(`${name} link can't be opened. Ask for a new upload.`, { exact: true })).toBeVisible();
+  await expect(unsafe.getByRole('link')).toHaveCount(0);
+  await expect(unsafe.getByRole('button', { name: /^View/ })).toHaveCount(0);
+});
+
 test('employees retain access to staff lookup through either URL', async ({ page }) => {
   await signInPortal(page, 'employee');
   for (const path of ['/dashboard/employee/lookup', '/dashboard/admin/lookup']) {

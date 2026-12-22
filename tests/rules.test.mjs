@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, getDoc, getDocs, addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { TERMS_VERSION, TERMS_DOCUMENT_PATH, termsAcceptance } from '../src/lib/terms.ts';
+import { firebaseConfig } from '../src/firebase/config.ts';
 
 let env;
 before(async () => {
@@ -52,6 +53,46 @@ test('provider pricing cannot be saved below $45/hour or a two-hour minimum, inc
     await assertSucceeds(updateDoc(doc(as(uid),'providers/prov'),{hourlyRate:45,minimumHours:2}));
   }
   await assertFails(setDoc(doc(as('new-provider'),'providers/new-provider'),{status:'pending',hourlyRate:10,minimumHours:2}));
+});
+
+const storedFile = (uid, folder = 'verifications') => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/${folder}%2F${uid}%2FidFront_1765843200000_My_ID.jpg?alt=media&token=2f6a1c9e-0b1d-4c58-9a51-6a0c9d1f7e10`;
+// Every one of these would open somewhere other than the owner's own uploads.
+const unsafeLinks = uid => [
+  'javascript:alert(document.domain)', ' javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'https://example.com/id.jpg', 'uploaded:id.jpg', '', 7, { href: storedFile(uid) },
+  storedFile(uid).replace('https:', 'http:'), storedFile('someone-else'), storedFile(uid, 'claims'),
+  storedFile(uid).replace(firebaseConfig.storageBucket, 'attacker.appspot.com'), `${storedFile(uid)}/../../../../v0/b/attacker/o/page.html`, `javascript:alert(1)//${storedFile(uid)}`,
+];
+
+test('providers can only save document links to their own uploads', async () => {
+  const mine = doc(as('prov'), 'providers/prov');
+  for (const field of ['onboarding.insuranceUrl', 'onboarding.selfieUrl', 'onboarding.idFrontUrl', 'onboarding.idBackUrl', 'insuranceDocs']) {
+    for (const link of unsafeLinks('prov')) await assertFails(updateDoc(mine, { [field]: link }));
+    await assertSucceeds(updateDoc(mine, { [field]: storedFile('prov') }));
+  }
+  // The dashboard writes the whole onboarding map, then the same fields one by one.
+  await assertFails(setDoc(mine, { onboarding: { insuranceUploaded: true, insuranceUrl: 'javascript:alert(1)' } }, { merge: true }));
+  await assertSucceeds(setDoc(mine, { onboarding: { insuranceUploaded: true, insuranceUrl: storedFile('prov', 'providers'), insurancePath: 'verifications/prov/x' } }, { merge: true }));
+  const signup = link => setDoc(doc(as('fresh'), 'providers/fresh'), { status: 'pending', ...(link ? { onboarding: { insuranceUrl: link } } : {}) });
+  await assertFails(signup('javascript:alert(1)'));
+  await assertSucceeds(signup());
+});
+
+test('an unusable link already on file does not block a provider from other edits', async () => {
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'providers/prov'), { 'onboarding.insuranceUrl': 'uploaded:coi.pdf' }));
+  const mine = doc(as('prov'), 'providers/prov');
+  await assertSucceeds(updateDoc(mine, { bio: 'Updated' }));
+  await assertFails(updateDoc(mine, { 'onboarding.insuranceUrl': 'uploaded:other.pdf' }));
+  await assertSucceeds(updateDoc(mine, { 'onboarding.insuranceUrl': storedFile('prov') }));
+});
+
+test('applicants can only save document links to their own uploads', async () => {
+  await assertSucceeds(setDoc(doc(as('crew'), 'employees/crew'), { status: 'applicant' }));
+  const mine = doc(as('crew'), 'employees/crew');
+  for (const field of ['selfie', 'idFront', 'idBack']) {
+    for (const link of unsafeLinks('crew')) await assertFails(updateDoc(mine, { [`verification.${field}`]: link }));
+    await assertSucceeds(updateDoc(mine, { 'verification.idType': 'passport', [`verification.${field}`]: storedFile('crew', 'applicants'), [`verification.${field}At`]: '2026-12-21T00:00:00.000Z' }));
+  }
+  await assertFails(setDoc(doc(as('fresh'), 'employees/fresh'), { status: 'applicant', verification: { selfie: 'javascript:alert(1)' } }));
 });
 
 test('custom quotes are private until claimed and their pricing and scope cannot be rewritten in browsers', async () => {
@@ -394,7 +435,7 @@ test('employee applicants cannot set their own status or admin fields (GHSA-7gq9
   await assertSucceeds(setDoc(doc(as('cand'), 'employees/cand'), { id: 'cand', userId: 'cand', status: 'applicant', onboardingStep: 2, applicationAcknowledgment: ack, createdAt: serverTimestamp() }));
   // The details and ID-upload steps still work.
   await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { city: 'Oakland', state: 'CA', zipCode: '94607', hasDotVehicle: false, onboardingStep: 3 }));
-  await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { 'verification.idType': 'drivers_license', 'verification.selfie': 'https://firebasestorage.googleapis.com/x', onboardingStep: 4, status: 'applicant' }));
+  await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { 'verification.idType': 'drivers_license', 'verification.selfie': storedFile('cand', 'applicants'), onboardingStep: 4, status: 'applicant' }));
   for (const change of [{ status: 'active' }, { status: 'training' }, { assignedJobIds: ['j1'] }, { region: 'CA' }, { statusUpdatedBy: 'boss' }]) {
     await assertFails(updateDoc(doc(as('cand'), 'employees/cand'), change), JSON.stringify(change));
   }

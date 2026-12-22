@@ -95,6 +95,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Applicants and providers save the links to their own uploads, and staff
+    // open them. A new link must be a file in that person's own storage folder.
+    // The page that opens one checks again: src/lib/document-link.ts.
+    function documentLinkOk(field, saved, uid) {
+      let link = request.resource.data.get(field, null);
+      return link == null || link == saved.get(field, null) || (link is string && link.matches(
+        'https://firebasestorage[.]googleapis[.]com/v0/b/studio-6652665935-1850d[.]firebasestorage[.]app/o/(verifications|providers|applicants)%2F'
+        + uid + '%2F[-A-Za-z0-9._~!*()%?=&]+'));
+    }
+    function employeeDocumentsOk(saved, uid) {
+      return documentLinkOk(['verification', 'selfie'], saved, uid) &&
+        documentLinkOk(['verification', 'idFront'], saved, uid) &&
+        documentLinkOk(['verification', 'idBack'], saved, uid);
+    }
+    function providerDocumentsOk(saved, uid) {
+      return documentLinkOk(['onboarding', 'insuranceUrl'], saved, uid) &&
+        documentLinkOk(['onboarding', 'selfieUrl'], saved, uid) &&
+        documentLinkOk(['onboarding', 'idFrontUrl'], saved, uid) &&
+        documentLinkOk(['onboarding', 'idBackUrl'], saved, uid) &&
+        documentLinkOk(['insuranceDocs'], saved, uid);
+    }
+
     // Fields only admins (in the browser) or the server set on an employee record.
     function employeeServerFields() {
       return ['region', 'assignedJobIds', 'statusUpdatedBy', 'statusUpdatedAt'];
@@ -114,12 +136,14 @@ service cloud.firestore {
         isOwner(employeeUid) &&
         // Applicants start as applicants; admins move them to training or active.
         request.resource.data.get('status', 'applicant') == 'applicant' &&
-        !request.resource.data.keys().hasAny(employeeServerFields())
+        !request.resource.data.keys().hasAny(employeeServerFields()) &&
+        employeeDocumentsOk({}, employeeUid)
       ));
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['applicationAcknowledgment']) && (isAdmin() || (
         isOwner(employeeUid) &&
         (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(employeeServerFields())
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(employeeServerFields()) &&
+        employeeDocumentsOk(resource.data, employeeUid)
       ));
       allow delete: if isAdmin();
     }
@@ -152,11 +176,13 @@ service cloud.firestore {
         request.resource.data.get('rating', 0) == 0 &&
         request.resource.data.get('reviewCount', 0) == 0 &&
         request.resource.data.get('isEmployee', false) == false &&
-        !request.resource.data.keys().hasAny(providerAdminOnlyFields())
+        !request.resource.data.keys().hasAny(providerAdminOnlyFields()) &&
+        providerDocumentsOk({}, providerUid)
       ));
       allow update: if (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['hourlyRate', 'minimumHours']) || providerPricingValid(request.resource.data)) && (isAdmin() || (
         isOwner(providerUid) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(providerProtectedFields())
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(providerProtectedFields()) &&
+        providerDocumentsOk(resource.data, providerUid)
       ));
       allow delete: if isAdmin();
 
