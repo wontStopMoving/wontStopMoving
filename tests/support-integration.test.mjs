@@ -811,6 +811,25 @@ test('public lookups refuse reserved record names and searches without a locatio
   for (const query of ['', '?miles=25', '?lat=&lng=', '?lat=41', '?lat=x&lng=y']) assert.equal((await fetch(`${base}/api/public/providers-near${query}`)).status, 400, query);
 });
 
+test('a ZIP code without a location, like one for PO boxes, uses its city’s in search, prices, documents and dispatch', async () => {
+  const get = async (path, token) => (await fetch(`${base}${path}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {})).json();
+  for (const [q, place] of [['Phoenix, AZ', 'Phoenix, AZ'], ['85001', 'Phoenix, AZ 85001'], ['St. Louis, MO', 'St. Louis, MO'], ['Winston-Salem, NC', 'Winston-Salem, NC']]) {
+    assert.equal((await get(`/api/public/providers-near?${new URLSearchParams({ q })}`)).place, place);
+  }
+  for (const trip of ['from=85001&to=10001', 'from=10001&to=85001']) {
+    const { miles, fee } = await get(`/api/distance?${trip}`);
+    assert.ok(miles > 2500 && miles < 2900 && fee === (miles - 25) * 3, trip);
+  }
+  assert.equal((await get('/api/distance?from=00000&to=10001')).miles, null);
+
+  const job = db.doc('jobs/po-box-job'), mover = db.doc('providers/po-box-mover');
+  await job.set({ customerId: auth.currentUser.uid, status: 'confirmed', state: 'AZ', pickupAddress: '1 Main St, 85001', dropoffAddress: '2 Main St, 10001', createdAt: Timestamp.now() });
+  await mover.set({ businessName: 'Phoenix Movers', status: 'approved', zipCode: '85004' });
+  assert.equal((await get('/api/move-documents?jobId=po-box-job', customerToken)).facts.interstate, true);
+  assert.ok((await get('/api/jobs/po-box-job/overflow', adminToken)).network.some(n => n.id === 'po-box-mover'));
+  await Promise.all([job.delete(), mover.delete()]);
+});
+
 test('quote follow-ups go out at 1, 3 and 7 days, never in a burst, and stop when they should', () => {
   const hour = 3600000, created = Date.UTC(2026, 0, 1);
   const base = { createdAtMs: created, sentStep: 0, hasEmail: true, booked: false, lost: false, stopped: false, suppressed: false };

@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebase-admin';
-import { ZIPS } from './geo';
+import { zipLocation } from './geocode';
 import { setAssignment } from './assignments';
 import { milesBetween, zipOf } from '@/lib/market';
 
@@ -19,7 +19,7 @@ export async function routingSettings() {
 
 export async function routeCandidates(job: Record<string, any>, jobId: string, maxMiles: number): Promise<RouteChoice[]> {
   const zip = zipOf(job.pickupAddress) || String(job.pickupZip || '').slice(0, 5);
-  const center = ZIPS[zip];
+  const center = zipLocation(zip);
   if (!center) return [];
   const db = adminDb();
   const [providers, agents, sameDay] = await Promise.all([
@@ -34,13 +34,13 @@ export async function routeCandidates(job: Record<string, any>, jobId: string, m
   for (const d of providers.docs) {
     const p = d.data();
     if (busy.has(d.id) || (Array.isArray(p.unavailableDates) && p.unavailableDates.includes(job.moveDate))) continue;
-    const ll: [number, number] | undefined = p.location?.lat ? [p.location.lat, p.location.lng] : ZIPS[String(p.zipCode || '').slice(0, 5)];
+    const ll: [number, number] | null = p.location?.lat ? [p.location.lat, p.location.lng] : zipLocation(String(p.zipCode || '').slice(0, 5));
     if (ll) out.push({ kind: 'provider', id: d.id, name: p.businessName || p.name || 'Provider', miles: Math.round(milesBetween(center, ll) * 10) / 10 });
   }
   for (const d of agents.docs) {
     const a = d.data();
     if (pickupState && Array.isArray(a.serviceRegions) && !a.serviceRegions.includes(`US-${pickupState}`)) continue;
-    const ll = ZIPS[String(a.postalCode || '').slice(0, 5)];
+    const ll = zipLocation(String(a.postalCode || '').slice(0, 5));
     if (ll) out.push({ kind: 'agent', id: d.id, name: a.companyName || 'Agent', miles: Math.round(milesBetween(center, ll) * 10) / 10 });
   }
   return out.filter(c => c.miles <= maxMiles).sort((a, b) => a.miles - b.miles);

@@ -4,10 +4,13 @@ import { adminDb } from '@/lib/server/firebase-admin';
 import { errorResponse, HttpError, isId, readJson, requireRole } from '@/lib/server/auth';
 import { clientIp } from '@/lib/server/rate-limit';
 import { ZIP_COUNTY } from '@/lib/server/geo';
+import { lookupZip } from '@/lib/server/zip';
+import { STATE_FIPS } from '@/lib/market';
 import { MOVE_DOCS_VERSION, documentsFor, isValuationChoice, outstanding, type MoveDocId, type Signature } from '@/lib/move-documents';
 
 const zip5 = (v: unknown) => (String(v || '').match(/\b\d{5}\b/) || [''])[0];
-const stateFips = (zip: string) => (ZIP_COUNTY[zip] || '').slice(0, 2);
+// PO box ZIP codes have a city and state, but no county.
+const stateFips = (zip: string) => (ZIP_COUNTY[zip] || STATE_FIPS[lookupZip(zip)?.stateCode || ''] || '').slice(0, 2);
 
 /** The move's facts (interstate? storage?) from the job and its quote. */
 async function load(jobId: string, uid: string, isAdmin: boolean) {
