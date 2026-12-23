@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -45,6 +45,10 @@ import { ZipHint } from '@/components/forms/zip-hint';
 import { readLeadSource } from '@/components/analytics/attribution-capture';
 import { SmsConsent } from './sms-consent';
 import { normalizeSmsPhone, SMS_DISCLOSURE_VERSION } from '@/lib/sms-consent';
+
+const NO_DISTANCE = "We don’t know the distance between these ZIP codes, so this estimate has no mileage in it. We’ll confirm your price with you before you book.";
+/** "75201" for "75201-1234", as the server reads it. */
+const zip5 = (value?: string) => /^\d{5}/.exec((value || "").trim())?.[0] || "";
 
 const formSchema = z.object({
   pickupZip: z.string().min(5, "Invalid Zip"),
@@ -94,6 +98,14 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
   const [startingCheckout, setStartingCheckout] = useState(false);
   const [discountNotice, setDiscountNotice] = useState(false);
   const totalSteps = 5;
+
+  // Steps differ in length, so the page could stay scrolled past the start of the next one.
+  const card = useRef<HTMLDivElement>(null), shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    if (card.current && card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView();
+  }, [step]);
   const firestore = useFirestore();
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
@@ -130,9 +142,9 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
   // Road-mile estimate between the two ZIP codes (free ZIP coordinates; see /api/distance).
   const [distance, setDistance] = useState<{ miles: number | null; fee?: number; longDistance?: boolean } | null>(null);
-  const pickupZipValue = (watch("pickupZip") || "").trim(), dropoffZipValue = (watch("dropoffZip") || "").trim();
+  const pickupZipValue = zip5(watch("pickupZip")), dropoffZipValue = zip5(watch("dropoffZip"));
   useEffect(() => {
-    if (!/^\d{5}$/.test(pickupZipValue) || !/^\d{5}$/.test(dropoffZipValue)) { setDistance(null); return; }
+    if (!pickupZipValue || !dropoffZipValue) { setDistance(null); return; }
     let cancelled = false;
     fetch(`/api/distance?from=${pickupZipValue}&to=${dropoffZipValue}`).then(r => r.json()).then(d => { if (!cancelled) setDistance(d); }).catch(() => {});
     return () => { cancelled = true; };
@@ -337,7 +349,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
   if (step === 6) {
     return (
-      <Card className="border-none shadow-2xl bg-white p-12 text-center animate-fade-in">
+      <Card ref={card} className="border-none shadow-2xl bg-white p-12 text-center animate-fade-in scroll-mt-28">
         <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
           <Check className="h-10 w-10" />
         </div>
@@ -348,15 +360,15 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
           <FinancingNote total={estimatedTotal} className="mt-2 justify-center" />
         </div>
         <p className="text-muted-foreground mb-8 text-balance">
-          Thank you, {watch("name")}! {user ? "Your quote has been added to your account." : "We've created your secure account and saved your quote."} 
-          Book and pay now to lock in your move, or review it later from your dashboard. Your mover is paid only after you confirm the job is done.
+          Thank you, {watch("name")}! {user ? "Your quote has been added to your account." : "We've created your secure account and saved your quote."}{" "}
+          {distance?.miles ? "Book and pay now to lock in your move, or review it later from your dashboard. Your mover is paid only after you confirm the job is done." : NO_DISTANCE}
         </p>
         {discountNotice && <p role="status" className="mb-4 text-sm">
           Verify your selected discount to keep 5% off, or continue at full price.
         </p>}
         <div className="flex flex-wrap justify-center gap-4">
           {discountNotice && <Button asChild variant="outline"><Link href="/dashboard/customer/discounts">Verify discount</Link></Button>}
-          {savedQuoteId && (
+          {savedQuoteId && !!distance?.miles && (
             <Button type="button" onClick={() => setConfirmingPayment(true)} disabled={startingCheckout} className="bg-accent hover:bg-accent/90 text-white rounded-full px-10 h-12 font-bold uppercase tracking-widest text-xs">
               {startingCheckout ? "Opening secure checkout…" : discountNotice ? "Continue at full price" : `Book & Pay Now · $${estimatedTotal.toLocaleString()}`}
             </Button>
@@ -374,7 +386,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
   }
 
   return (
-    <Card className="border-none shadow-2xl bg-white overflow-hidden">
+    <Card ref={card} className="border-none shadow-2xl bg-white overflow-hidden scroll-mt-28">
       <div className="h-2 bg-gray-100">
         <div className="h-full bg-accent transition-all duration-500" style={{ width: `${progress}%` }} />
       </div>
@@ -626,7 +638,8 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
                 </div>
                 <div className="col-span-2 space-y-1">
                   <p className="text-muted-foreground uppercase text-[10px] font-bold tracking-widest">Distance</p>
-                  <p className="font-bold text-primary">{distance?.miles ? `About ${distance.miles.toLocaleString()} road miles` : "Enter both ZIP codes"}{distance?.fee ? ` · mileage $${distance.fee.toLocaleString()} (first ${MILEAGE.includedMiles} miles included)` : distance?.miles ? ` · first ${MILEAGE.includedMiles} miles included` : ""}</p>
+                  <p className="font-bold text-primary">{distance?.miles ? `About ${distance.miles.toLocaleString()} road miles` : "Not known yet"}{distance?.fee ? ` · mileage $${distance.fee.toLocaleString()} (first ${MILEAGE.includedMiles} miles included)` : distance?.miles ? ` · first ${MILEAGE.includedMiles} miles included` : ""}</p>
+                  {!distance?.miles && <p className="text-xs text-amber-700 font-semibold">{NO_DISTANCE}</p>}
                   {distance?.longDistance && <p className="text-xs text-amber-700 font-semibold">This is a long-distance move. This estimate is a starting point; we’ll confirm a fixed long-distance price with you.</p>}
                 </div>
                 <div className="space-y-1">

@@ -4,6 +4,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from './firebase-admin';
 import { enqueueEmail } from './notifications';
 import { allowShared } from './rate-limit';
+import { zipRoadMiles } from './distance';
 import { moveSizeLabel } from '@/lib/pricing';
 import { dueFollowUpStep, followUpEmail, FOLLOW_UP_MAX_AGE_HOURS, quoteEmailFacts } from '@/lib/quote-followups';
 
@@ -42,6 +43,8 @@ export async function runQuoteFollowUps(nowMs = Date.now()) {
     const q = doc.data();
     // Website audit leads are saved as quotes too. They have no account and no move to book.
     if (q.isCustomQuote || !q.customerId) continue;
+    // Without a known distance there is nothing to book until staff set a price.
+    if (!q.adjustedTotal && zipRoadMiles(q.pickupZip, q.dropoffZip) === null) continue;
     const base = { createdAtMs: q.createdAt?.toMillis?.() ?? null, sentStep: Number(q.followUpStep || 0), hasEmail: true, booked: q.status === 'processed' || q.paymentStatus === 'paid', lost: q.leadStatus === 'lost', stopped: q.followUpsStopped === true, suppressed: false };
     if (dueFollowUpStep(base, nowMs) === null) continue;
     try {

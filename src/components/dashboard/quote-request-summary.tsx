@@ -20,6 +20,7 @@ type QuoteFields = {
   dropoffAccess?: unknown;
   additionalStops?: unknown;
   specialItems?: unknown;
+  estimatedMiles?: unknown;
 };
 
 function clean(value: unknown) {
@@ -41,6 +42,8 @@ export function QuoteRequestSummary({ quote, details, submitted }: {
     { label: 'Move date', value: read('moveDate'), question: 'What date would you like to move, or are your dates flexible?' },
     { label: 'Pickup', value: read('pickupAddress'), zip: read('pickupZip'), question: 'What is the full pickup address, including any unit number?' },
     { label: 'Drop-off', value: read('dropoffAddress'), zip: read('dropoffZip'), question: 'What is the full drop-off address, including any unit number?' },
+    // Older quotes have no distance saved.
+    ...(quote.estimatedMiles === undefined ? [] : [{ label: 'Distance', value: typeof quote.estimatedMiles === 'number' ? `About ${quote.estimatedMiles.toLocaleString()} road miles` : '', question: 'We don’t know the distance of your move. Are both ZIP codes right?' }]),
     { label: 'Pickup access', value: read('pickupAccess'), question: 'Are there stairs or an elevator at pickup? If there are stairs, how many flights?' },
     { label: 'Drop-off access', value: read('dropoffAccess'), question: 'Are there stairs or an elevator at drop-off? If there are stairs, how many flights?' },
     { label: 'Inventory and special items', value: read('specialItems'), question: 'Could you share a short list of large items and anything that needs special handling?' },

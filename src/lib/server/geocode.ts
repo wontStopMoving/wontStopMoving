@@ -1,5 +1,6 @@
 import zipCities from '@/data/zip-cities.json';
 import { zipLookup } from './geo';
+import { cityZip } from './mover-coverage';
 import { slugify } from '@/lib/location-data';
 
 /**
@@ -9,16 +10,21 @@ import { slugify } from '@/lib/location-data';
  */
 export type Place = { center: [number, number]; label: string; cityKey: string | null; precise: boolean };
 
-const CITIES = new Map<string, string>(); // "san francisco|ca" -> first ZIP
-for (const [zip, label] of Object.entries(zipCities as Record<string, string>)) {
-  const [city, st] = label.split('|');
-  const key = `${city.toLowerCase()}|${st.toLowerCase()}`;
-  if (!CITIES.has(key)) CITIES.set(key, zip);
+const ZIP_CITY = zipCities as Record<string, string>; // "75201" -> "Dallas|TX"
+
+/**
+ * Where a ZIP code is, for search, prices and dispatch. One in five has no
+ * location of its own, mostly PO boxes. Those get their city's.
+ */
+export function zipLocation(zip: string) {
+  const [city, st = ''] = (ZIP_CITY[zip] || '').split('|');
+  return zipLookup(zip) || zipLookup(cityZip(st.toLowerCase(), city));
 }
+
 const cityKeyFor = (city: string, st: string) => `${st.toLowerCase()}/${slugify(city)}`;
 
 function fromZip(zip: string): Place | null {
-  const point = zipLookup(zip), label = (zipCities as Record<string, string>)[zip];
+  const point = zipLocation(zip), label = ZIP_CITY[zip];
   if (!point || !label) return null;
   const [city, st] = label.split('|');
   return { center: point, label: `${city}, ${st} ${zip}`, cityKey: cityKeyFor(city, st), precise: false };
@@ -55,9 +61,8 @@ export async function geocodeSearch(raw: string): Promise<Place | null> {
   // "City, ST" or "City ST" (last two letters are the state).
   const m = text.replace(/\s+/g, ' ').match(/([A-Za-z .'-]+?)[, ]+([A-Za-z]{2})\b\.?\s*(?:usa?)?$/i);
   if (m) {
-    const city = m[1].split(',').pop()!.trim().toLowerCase(), st = m[2].toLowerCase();
-    const z = CITIES.get(`${city}|${st}`);
-    if (z) { const p = fromZip(z)!; return { ...p, label: `${m[1].split(',').pop()!.trim()}, ${st.toUpperCase()}` }; }
+    const city = m[1].split(',').pop()!.trim(), place = fromZip(cityZip(m[2].toLowerCase(), city));
+    if (place) return { ...place, label: `${city}, ${m[2].toUpperCase()}` };
   }
   return null;
 }

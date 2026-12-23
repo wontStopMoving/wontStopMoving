@@ -5,15 +5,16 @@ import { distanceBetween, geohashQueryBounds } from 'geofire-common';
 import type { Firestore, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 
 const normalize = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bsaint\b/g, 'st').replace(/[^a-z0-9]/g, '');
-const centers = new Map<string, [number, number]>();
+const cityZips = new Map<string, string>();
 for (const [zip, label] of Object.entries(zipCities)) {
   const [name, region] = label.split('|');
-  const point = (zipCenters as unknown as Record<string, [number, number]>)[zip];
   const key = `${region.toLowerCase()}/${normalize(name)}`;
-  if (point && !centers.has(key)) centers.set(key, point);
+  if (zip in zipCenters && !cityZips.has(key)) cityZips.set(key, zip);
 }
+/** A city's first ZIP code that has a location, however the city is written ("St. Louis", "Saint Louis"). */
+export const cityZip = (region: string, city: string) => cityZips.get(`${region}/${normalize(city)}`) || '';
 export function moverCityCenter(region: string, city: string, citySlug: string): [number, number] | null {
-  return (canadianCenters as unknown as Record<string, [number, number]>)[`${region}/${citySlug}`] || centers.get(`${region}/${normalize(city)}`) || null;
+  return (canadianCenters as unknown as Record<string, [number, number]>)[`${region}/${citySlug}`] || (zipCenters as unknown as Record<string, [number, number]>)[cityZip(region, city)] || null;
 }
 /**
  * A provider's saved location comes from their device GPS and is often their home, so

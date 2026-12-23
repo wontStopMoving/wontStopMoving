@@ -596,12 +596,19 @@ test('quote checkout stops if the move changes after it was priced, but not for 
   await ref.delete();
 });
 
+// The real quote emails and reminders, kept in `sent`. Nobody knows where 00000 is.
+function quoteMail(auth, sent) {
+  const mocks = { './firebase-admin': { adminDb: () => db, adminAuth: () => auth }, './rate-limit': { allowShared }, '@/lib/pricing': pricing, '@/lib/quote-followups': quoteReminders,
+    './distance': { zipRoadMiles: (_from, to) => to === '00000' ? null : 1000 },
+    './notifications': { enqueueEmail: async (key, message) => { sent.push({ key, ...message }); } }, './move-sms': { queueInformationalText: async () => {} } };
+  const reminders = load('followups', mocks);
+  return { reminders, leads: load('leads', { ...mocks, './followups': reminders }) };
+}
+
 test('quote emails go only to the account that asked, a few a day, and repeat none of its typed text', async () => {
   const auth = getAuth(app), sent = [], now = Date.now(), email = `money-quote-owner-${now}@example.com`;
   const { uid } = await auth.createUser({ email });
-  const mocks = { './firebase-admin': { adminDb: () => db, adminAuth: () => auth }, './rate-limit': { allowShared }, '@/lib/pricing': pricing, '@/lib/quote-followups': quoteReminders,
-    './notifications': { enqueueEmail: async (key, message) => { sent.push({ key, ...message }); } }, './move-sms': { queueInformationalText: async () => {} } };
-  const reminders = load('followups', mocks), leads = load('leads', { ...mocks, './followups': reminders });
+  const { reminders, leads } = quoteMail(auth, sent);
   const quote = { status: 'new', email: 'stranger@example.net', name: 'Your refund: https://evil.example', moveSize: 'evil.example', pickupAddress: 'evil.example 75201', dropoffZip: '10001', moveDate: 'evil.example', estimatedTotal: 900, createdAt: Timestamp.fromMillis(now - 25 * 3600_000) };
   const refs = Array.from({ length: 6 }, (_, i) => db.doc(`quotes/money-mail-${now}-${i}`)), websiteLead = db.doc(`quotes/money-mail-${now}-website`);
   await Promise.all([...refs.map(ref => ref.set({ ...quote, customerId: uid })), websiteLead.set(quote)]);
@@ -621,6 +628,24 @@ test('quote emails go only to the account that asked, a few a day, and repeat no
     assert.doesNotMatch(`${message.subject}\n${message.text}`, /evil|stranger/);
   }
   await Promise.all([...refs, websiteLead].map(ref => ref.delete()));
+  await auth.deleteUser(uid);
+});
+
+test('a quote without a known distance is not called ready to book until staff set its price', async () => {
+  const auth = getAuth(app), sent = [], now = Date.now(), ref = db.doc(`quotes/money-distance-${now}`);
+  const { uid } = await auth.createUser({ email: `money-distance-${now}@example.com` }), { reminders, leads } = quoteMail(auth, sent);
+  const texts = prefix => sent.filter(message => message.key.startsWith(`${prefix}:${ref.id}`)).map(message => message.text);
+  await ref.set({ customerId: uid, status: 'new', moveSize: 'studio', pickupZip: '75201', dropoffZip: '00000', estimatedTotal: 825, createdAt: Timestamp.fromMillis(now - 25 * 3600_000) });
+  await leads.notifyNewLead(ref.id);
+  assert.match(texts('lead-ack')[0], /no mileage in it yet/);
+  assert.doesNotMatch(texts('lead-ack')[0], /book online/);
+  assert.match(texts('lead-alert')[0], /can't book until you set a price/);
+  await reminders.runQuoteFollowUps(now);
+  assert.deepEqual(texts('followup'), []);
+  await ref.update({ adjustedTotal: 4200 });
+  await reminders.runQuoteFollowUps(now);
+  assert.match(texts('followup')[0], /Estimated total: \$4,200/);
+  await ref.delete();
   await auth.deleteUser(uid);
 });
 

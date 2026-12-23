@@ -1,6 +1,7 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from './firebase-admin';
-import { COUNTY_MOVING, COUNTY_POP, ZIPS, ZIP_COUNTY } from './geo';
+import { COUNTY_MOVING, COUNTY_POP, ZIP_COUNTY } from './geo';
+import { zipLocation } from './geocode';
 import { loadState } from './registry-store';
 import { stateSummaries } from './registry-query';
 import { acquisitionScore, countyKey, expansionScore, isRecruitCandidate, milesBetween, moversPer10k, STATE_FIPS, zipOf, type CountyRow } from '@/lib/market';
@@ -86,13 +87,13 @@ export async function recruitCandidates(state: string, limit = 60) {
 
 export async function overflowPartners(job: Record<string, any>, miles = 25) {
   const zip = zipOf(job.pickupAddress) || String(job.pickupZip || '').slice(0, 5);
-  const center = ZIPS[zip];
+  const center = zipLocation(zip);
   if (!center) return { zip, center: null, network: [], registry: [] };
   const db = adminDb();
   const [agents, providers] = await Promise.all([db.collection('agents').where('status', '==', 'approved').get(), db.collection('providers').where('status', '==', 'approved').get()]);
   const network = [
-    ...agents.docs.map(d => ({ kind: 'agent' as const, id: d.id, name: d.data().companyName, phone: d.data().phone || '', ll: ZIPS[String(d.data().postalCode || '').slice(0, 5)], trucks: d.data().trucks || 0, free: d.data().availableTrucks ?? null, dot: String(Number(d.data().usdot || 0)) })),
-    ...providers.docs.map(d => ({ kind: 'provider' as const, id: d.id, name: d.data().businessName || d.data().name || 'Provider', phone: d.data().phone || '', ll: d.data().location?.lat ? [d.data().location.lat, d.data().location.lng] as [number, number] : ZIPS[String(d.data().zipCode || '').slice(0, 5)], trucks: null, free: null, dot: '' })),
+    ...agents.docs.map(d => ({ kind: 'agent' as const, id: d.id, name: d.data().companyName, phone: d.data().phone || '', ll: zipLocation(String(d.data().postalCode || '').slice(0, 5)), trucks: d.data().trucks || 0, free: d.data().availableTrucks ?? null, dot: String(Number(d.data().usdot || 0)) })),
+    ...providers.docs.map(d => ({ kind: 'provider' as const, id: d.id, name: d.data().businessName || d.data().name || 'Provider', phone: d.data().phone || '', ll: d.data().location?.lat ? [d.data().location.lat, d.data().location.lng] as [number, number] : zipLocation(String(d.data().zipCode || '').slice(0, 5)), trucks: null, free: null, dot: '' })),
   ].filter(n => n.ll).map(n => ({ ...n, miles: Math.round(milesBetween(center, n.ll!) * 10) / 10, ll: undefined })).filter(n => n.miles <= miles * 2).sort((a, b) => a.miles - b.miles).slice(0, 15);
   const st = String(job.state || '').length === 2 ? job.state : US_STATES.find(s => (zip && Object.keys(STATE_FIPS).includes(s) && ZIP_COUNTY[zip]?.startsWith(STATE_FIPS[s]))) || '';
   const ours = new Set(network.map(n => n.dot).filter(Boolean));
