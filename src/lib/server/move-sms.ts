@@ -19,6 +19,9 @@ export async function queueMoveText(key: string, jobId: string, phone: string, b
   return deliverMoveText(id);
 }
 
+/** Texts set off by filling in a form, which accepts any phone number. All other texts belong to a paid job. */
+const FORM_KINDS = ['quote', 'support', 'consent'];
+
 export async function deliverMoveText(id: string) {
   const db = adminDb(), ref = db.doc(`smsOutbox/${id}`);
   if (!moveSmsConfigured()) return 'pending_configuration';
@@ -39,7 +42,8 @@ export async function deliverMoveText(id: string) {
         if (String(data.key || '').startsWith('review:') && (job.status !== 'completed' || !job.releaseConfirmedAt)) consent = false;
       }
     }
-    if (['quote','support','consent'].includes(data.referenceKind)) {
+    const form = FORM_KINDS.includes(data.referenceKind);
+    if (form) {
       const collection = data.referenceKind === 'quote' ? 'quotes' : data.referenceKind === 'support' ? 'supportTickets' : 'smsConsentProfiles';
       const record = (await tx.get(db.doc(`${collection}/${data.referenceId}`))).data();
       const validSubject = record && (data.referenceKind === 'quote' ? data.subject === `user:${record.customerId}` && record.status !== 'expired' : data.referenceKind === 'support' ? data.subject === `ticket:${data.referenceId}` : data.referenceId === smsSubjectId(data.subject));
@@ -47,13 +51,21 @@ export async function deliverMoveText(id: string) {
     }
     // Never release old queued texts in bulk after a delayed verification or configuration change.
     if (!data.createdAt?.toMillis || Date.now()-data.createdAt.toMillis()>86400000) consent=false;
-    const now = Date.now(), day = new Date(now).toISOString().slice(0,10), hour = Math.floor(now/3600000);
-    const daily = db.doc(`smsSendLimits/day-${day}`), recipient = db.doc(`smsSendLimits/${smsPhoneId(data.to)}-${hour}`);
-    const [dailyCount, phoneCount] = await Promise.all([tx.get(daily),tx.get(recipient)]);
+    const now = Date.now(), day = new Date(now).toISOString().slice(0,10), hour = Math.floor(now/3600000), phoneId = smsPhoneId(data.to);
+    // One daily total and one limit per number. Form texts have their own, lower
+    // pair, so they never use up what release codes, reminders and move updates need.
+    const limits = form
+      ? [{ ref: db.doc(`smsSendLimits/forms-${day}`), max: 200 }, { ref: db.doc(`smsSendLimits/forms-${phoneId}-${day}`), max: 4 }]
+      : [{ ref: db.doc(`smsSendLimits/day-${day}`), max: 1000 }, { ref: db.doc(`smsSendLimits/${phoneId}-${hour}`), max: 20 }];
+    const counts = await Promise.all(limits.map(async limit => Number((await tx.get(limit.ref)).data()?.count || 0)));
     if (!consent) { tx.update(ref,{status:'cancelled',reason:'consent_or_job_changed'}); return null; }
     // Reservations survive process restarts; no unbounded paid sends from one recipient or job loop.
-    if ((dailyCount.data()?.count || 0) >= 1000 || (phoneCount.data()?.count || 0) >= 20) return null;
-    tx.set(daily,{count:(dailyCount.data()?.count || 0)+1});tx.set(recipient,{count:(phoneCount.data()?.count || 0)+1});
+    if (limits.some((limit, i) => counts[i] >= limit.max)) {
+      // Job texts wait for the hourly retry. A late "we got your message" helps nobody, and a pile of them would crowd that retry.
+      if (form) tx.update(ref, { status: 'cancelled', reason: 'form_text_limit' });
+      return null;
+    }
+    limits.forEach((limit, i) => tx.set(limit.ref, { count: counts[i] + 1 }));
     tx.update(ref,{status:'sending',attemptedAt:FieldValue.serverTimestamp()});return data;
   });
   if (!message) return (await ref.get()).data()?.status;

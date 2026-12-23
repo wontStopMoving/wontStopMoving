@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
+import { allowFormTexts } from '@/lib/server/rate-limit';
 import { errorResponse, HttpError } from '@/lib/server/auth';
 import { supportInquirySchema } from '@/lib/support';
 
@@ -58,8 +59,10 @@ export async function POST(req: Request) {
         windowStart: inWindow ? previous!.windowStart : Timestamp.fromMillis(now) });
       tx.create(ticket, { ...inquiry, status: 'new', createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     });
-    if(smsConsent) await queueConsentConfirmation(`ticket:${ticket.id}`).catch(()=>{});
-    if(smsConsent) await queueInformationalText(`support-ack:${ticket.id}`,`ticket:${ticket.id}`,{kind:'support',id:ticket.id},'WontStopMoving: Your support request has been received. Our team will reply by email. Help: support@wontstopmoving.com. Reply STOP to opt out.').catch(()=>{});
+    if (smsConsent && await allowFormTexts(req)) {
+      await queueConsentConfirmation(`ticket:${ticket.id}`).catch(()=>{});
+      await queueInformationalText(`support-ack:${ticket.id}`,`ticket:${ticket.id}`,{kind:'support',id:ticket.id},'WontStopMoving: Your support request has been received. Our team will reply by email. Help: support@wontstopmoving.com. Reply STOP to opt out.').catch(()=>{});
+    }
     return NextResponse.json({ ticketId: ticket.id }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }

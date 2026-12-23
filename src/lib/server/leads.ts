@@ -22,9 +22,10 @@ const PHONE = BUSINESS_CONTACT.phoneNumeric;
 
 /**
  * Speed to lead: thank the customer at once and alert the team. Each email is
- * keyed by quote, so repeated calls never send twice. Never throws.
+ * keyed by quote, so repeated calls never send twice. `mayText` is false once
+ * the visitor has used up the day's form texts. Never throws.
  */
-export async function notifyNewLead(quoteId: string) {
+export async function notifyNewLead(quoteId: string, mayText: boolean) {
   try {
     const ref = adminDb().doc(`quotes/${quoteId}`);
     const q = (await ref.get()).data();
@@ -47,7 +48,7 @@ export async function notifyNewLead(quoteId: string) {
       text: `A customer requested a moving quote. Open the signed-in quote to review the details and prepare a reply.${distanceKnown ? '' : " We don't know the distance of this move, so the customer can't book until you set a price."}\n\n${ORIGIN}/dashboard/admin/quotes/${encodeURIComponent(quoteId)}\n\nWont Stop Moving`,
     });
     await ref.update({ leadNotifiedAt: FieldValue.serverTimestamp() });
-    if (q.customerId) await queueInformationalText(`quote-ack:${quoteId}`, `user:${q.customerId}`, {kind:'quote',id:quoteId}, 'WontStopMoving: Your moving quote request has been received. Review it at https://wontstopmoving.com/dashboard/customer/quotes. Reply HELP for assistance or STOP to opt out.');
+    if (mayText && q.customerId) await queueInformationalText(`quote-ack:${quoteId}`, `user:${q.customerId}`, {kind:'quote',id:quoteId}, 'WontStopMoving: Your moving quote request has been received. Review it at https://wontstopmoving.com/dashboard/customer/quotes. Reply HELP for assistance or STOP to opt out.');
   } catch (error) {
     console.error('Lead notification failed', quoteId, error);
   }

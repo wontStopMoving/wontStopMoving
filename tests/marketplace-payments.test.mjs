@@ -368,6 +368,65 @@ test('dispatcher requires verified sender, current consent and no STOP; stale qu
  } finally {globalThis.fetch=originalFetch;for(const key of Object.keys(process.env))if(!(key in saved))delete process.env[key];Object.assign(process.env,saved);}
 });
 
+test('texts from forms have their own low limits and never hold up a release code', async () => {
+  const saved = { ...process.env }, originalFetch = globalThis.fetch, sent = [], run = Date.now();
+  const day = new Date(run).toISOString().slice(0, 10), limit = name => db.doc(`smsSendLimits/${name}`), count = async name => (await limit(name).get()).data()?.count || 0;
+  const formTotal = `forms-${day}`, jobTotal = `day-${day}`, before = { [formTotal]: await count(formTotal), [jobTotal]: await count(jobTotal) };
+  try {
+    Object.assign(process.env, { NEXT_PUBLIC_MARKETPLACE_SMS_ENABLED: 'true', TWILIO_TOLL_FREE_VERIFIED: 'true', TWILIO_ACCOUNT_SID: 'AC' + '1'.repeat(32), TWILIO_AUTH_TOKEN: 'test-token', TWILIO_FROM_NUMBER: '+18887416683' });
+    globalThis.fetch = async (url, options) => { assert.match(String(url), /^https:\/\/api\.twilio\.com\//); sent.push(options.body.get('To')); return Response.json({ sid: 'SM' + '7'.repeat(32) }, { status: 201 }); };
+    const sms = load('move-sms', { './firebase-admin': { adminDb: () => db } }), consent = load('sms-consent', { './firebase-admin': { adminDb: () => db }, './auth': authMock });
+    const optIn = (subject, phone, customerId) => consent.saveSmsConsent({ subject, customerId, phone, consent: true, version: consentShared.SMS_DISCLOSURE_VERSION, source: 'test' });
+    const outbox = async key => (await db.collection('smsOutbox').where('key', '==', key).get()).docs[0].data();
+    // Each contact message has its own ticket, so only the number ties these together.
+    const contact = async (n, phone) => {
+      const id = `money-form-${run}-${n}`;
+      await db.doc(`supportTickets/${id}`).set({ status: 'new' });
+      await optIn(`ticket:${id}`, phone);
+      return sms.queueInformationalText(`support-ack:${id}`, `ticket:${id}`, { kind: 'support', id }, 'WontStopMoving: test receipt');
+    };
+    const uid = `money-form-customer-${run}`, jobId = `money-form-job-${run}`, quoteId = `money-form-quote-${run}`;
+    const number = n => `+1555${String(run).slice(-6)}${n}`, phone = number(1); // New numbers each run: the counters last all day.
+    await Promise.all([limit(formTotal).set({ count: 0 }), limit(jobTotal).set({ count: 0 }), db.doc(`jobs/${jobId}`).set({ customerId: uid, paymentStatus: 'paid', status: 'confirmed' }), db.doc(`quotes/${quoteId}`).set({ customerId: uid, status: 'new' })]);
+    await optIn(`user:${uid}`, phone, uid);
+
+    // One number: four a day, whichever form, ticket or account they come from.
+    assert.equal(await contact(1, phone), 'accepted');
+    assert.equal(await contact(2, phone), 'accepted');
+    assert.equal(await sms.queueConsentConfirmation(`user:${uid}`), 'accepted');
+    assert.equal(await sms.queueInformationalText(`quote-ack:${quoteId}`, `user:${uid}`, { kind: 'quote', id: quoteId }, 'WontStopMoving: test receipt'), 'accepted');
+    assert.equal(await contact(3, phone), 'cancelled');
+    assert.equal((await outbox(`support-ack:money-form-${run}-3`)).reason, 'form_text_limit'); // Cancelled, so the hourly retry never sends it late.
+    assert.deepEqual(sent, Array(4).fill(phone));
+    assert.equal(await contact(4, number(2)), 'accepted'); // Other numbers are not affected.
+
+    // All forms together: 200 a day.
+    await limit(formTotal).set({ count: 199 });
+    assert.equal(await contact(5, number(3)), 'accepted');
+    assert.equal(await contact(6, number(4)), 'cancelled');
+    assert.equal(sent.length, 6);
+
+    // With both form limits used up, the customer still gets their release code and move updates.
+    assert.equal(await sms.queueReleaseText(jobId, phone, 'WontStopMoving: test code'), 'accepted');
+    assert.equal(await sms.queueMoveText(`notice:${jobId}`, jobId, phone, 'WontStopMoving: test update'), 'accepted');
+    assert.deepEqual(sent.slice(6), [phone, phone]);
+    assert.equal(await count(jobTotal), 2); // Forms were never counted against the job total...
+    assert.equal(await count(formTotal), 200); // ...nor refused texts or job texts against the form total.
+
+    // A job text over its own limit still waits for the hourly retry instead of being dropped.
+    await limit(jobTotal).set({ count: 1000 });
+    assert.equal(await sms.queueMoveText(`reminder:${jobId}`, jobId, phone, 'WontStopMoving: test reminder'), 'pending');
+    await limit(jobTotal).set({ count: 999 });
+    assert.equal(await sms.deliverMoveText((await db.collection('smsOutbox').where('key', '==', `reminder:${jobId}`).get()).docs[0].id), 'accepted');
+    assert.equal(sent.length, 9);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+    await Promise.all(Object.entries(before).map(([name, n]) => limit(name).set({ count: n })));
+  }
+});
+
 test('provider ranking: trusted ratings beat a single 5-star, top rated needs real history, featured is capped', async () => {
   const { providerScore, isTopRated, rankProviders, trustedRating } = await import('../src/lib/provider-rank.ts');
   const base = { rating: 0, reviewCount: 0, jobsCompleted: 0, cancellations: 0, verified: false, bioLength: 0, services: 1, monthsOnPlatform: 0, adminFeatured: false };
