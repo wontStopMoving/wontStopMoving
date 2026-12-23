@@ -44,18 +44,20 @@ for (const folder of DOCUMENT_FOLDERS) {
       await assertFails(getBytes(ref(storage, path)));
       await assertFails(listAll(ref(storage, `${folder}/owner`)));
       await assertFails(put(storage, `${folder}/owner/planted.jpg`));
-      await assertFails(put(storage, path)); // Nor replace one already on file.
     }
   });
 
   test(`${folder}: photos and PDFs under 10 MB only, never a file that can carry scripts`, async () => {
-    for (const type of ACCEPTED) await assertSucceeds(put(as('owner'), `${folder}/owner/ok`, type));
+    for (const [i, type] of ACCEPTED.entries()) await assertSucceeds(put(as('owner'), `${folder}/owner/ok-${i}`, type));
     for (const type of REFUSED) await assertFails(put(as('owner'), `${folder}/owner/bad`, type));
     await assertFails(put(as('owner'), `${folder}/owner/big.jpg`, 'image/jpeg', 10 * MB));
   });
 
-  test(`${folder}: documents on file cannot be deleted from a browser`, async () => {
-    for (const uid of ['owner', 'other', 'boss']) await assertFails(deleteObject(ref(as(uid), `${folder}/owner/on-file.jpg`)));
+  test(`${folder}: a document on file cannot be replaced or deleted, so what staff checked is what stays`, async () => {
+    for (const storage of [as('owner'), as('other'), as('boss'), env.unauthenticatedContext().storage()]) {
+      await assertFails(put(storage, `${folder}/owner/on-file.jpg`));
+      await assertFails(deleteObject(ref(storage, `${folder}/owner/on-file.jpg`)));
+    }
   });
 }
 

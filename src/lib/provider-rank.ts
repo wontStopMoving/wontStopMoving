@@ -21,7 +21,7 @@ export function providerScore(p: RankInput) {
   const reviewsVolume = Math.min(p.reviewCount, 25) / 25 * 10;                  // up to 10
   const finished = p.jobsCompleted + p.cancellations;
   const reliability = finished ? (p.jobsCompleted / finished) * 10 : 7;         // up to 10
-  const verified = p.verified ? 8 : 0;                                           // 8
+  const verified = p.verified ? 8 : 0;                                           // 8, insurance checked by staff
   const profile = (p.bioLength >= 80 ? 2 : 0) + (p.services >= 2 ? 1 : 0);      // up to 3
   const tenure = Math.min(p.monthsOnPlatform, 12) / 12 * 4;                      // up to 4
   return Math.round((rating + experience + reviewsVolume + reliability + verified + profile + tenure) * 10) / 10;

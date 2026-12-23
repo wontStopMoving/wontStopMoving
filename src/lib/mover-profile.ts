@@ -35,6 +35,28 @@ export function daysUntil(date: string, now = Date.now()): number | null {
   return Math.floor((Date.parse(`${date}T23:59:59Z`) - now) / DAY);
 }
 
+/** The policy details and file staff compared: providerCompliance/{uid}.insuranceCheck. */
+export type InsuranceCheck = { carrier: string; policyNumber: string; expires: string; certificate: string };
+export const INSURANCE_STATUSES = {
+  missing: 'No certificate uploaded',
+  waiting: 'Received, waiting for our team to check it',
+  checked: 'Checked by our team',
+  expired: 'Expired, needs a renewal',
+} as const;
+export type InsuranceStatus = keyof typeof INSURANCE_STATUSES;
+
+/**
+ * Where a mover's insurance stands. Movers type in their own policy details and
+ * upload their own certificate, so only a staff check of exactly those counts.
+ * It lapses when either one changes or the policy runs out.
+ */
+export function insuranceStatus(saved: { insuranceCarrier?: unknown; policyNumber?: unknown; insuranceExpires?: unknown; insuranceCheck?: InsuranceCheck | null } | undefined, certificate: string | null, now = Date.now()): InsuranceStatus {
+  if (!certificate) return 'missing';
+  const check = saved?.insuranceCheck;
+  if (!check || check.certificate !== certificate || check.carrier !== saved.insuranceCarrier || check.policyNumber !== saved.policyNumber || check.expires !== saved.insuranceExpires) return 'waiting';
+  return (daysUntil(check.expires, now) ?? -1) < 0 ? 'expired' : 'checked';
+}
+
 export type Issue = { field: string; message: string; blocking: boolean };
 
 /** What's missing or expiring. Blocking issues should pause new job assignments. */

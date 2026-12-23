@@ -10,10 +10,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth, useUser } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
-import { BACKGROUND_STATUSES, type Issue, type MoverProfile } from '@/lib/mover-profile';
+import { BACKGROUND_STATUSES, INSURANCE_STATUSES, type InsuranceStatus, type Issue, type MoverProfile } from '@/lib/mover-profile';
 import { useToast } from '@/hooks/use-toast';
 
-type Data = { profile: MoverProfile; needsDot: boolean; stripeReady: boolean; issues: Issue[] };
+type Data = { profile: MoverProfile; needsDot: boolean; stripeReady: boolean; insurance: { status: InsuranceStatus }; issues: Issue[] };
 
 export default function ProviderCredentialsPage() {
   const auth = useAuth();
@@ -45,7 +45,7 @@ export default function ProviderCredentialsPage() {
     <ProviderLayout>
       <div className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
         <div>
-          <h1 className="text-3xl font-black text-primary uppercase tracking-tight">Credentials</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-primary uppercase tracking-tight">Credentials</h1>
           <p className="text-muted-foreground">Keep your license, insurance and background check current so you keep getting jobs.</p>
         </div>
         {data && (data.issues.length ? (
@@ -64,7 +64,9 @@ export default function ProviderCredentialsPage() {
               {data?.profile.fmcsa && <p className="sm:col-span-3 text-xs text-muted-foreground">FMCSA check {new Date(data.profile.fmcsa.checkedAt).toLocaleDateString()}: {data.profile.fmcsa.activeAuthority ? 'active authority' : 'no active authority'} · {data.profile.fmcsa.hhgAuthority ? 'household goods' : 'no household goods authority'} · {data.profile.fmcsa.insuranceOnFile ? 'insurance on file' : 'no insurance on file'}</p>}
             </CardContent>
           </Card>
-          <Card className="border-none shadow-sm rounded-2xl"><CardHeader><CardTitle className="text-lg">Insurance</CardTitle><CardDescription>We remind you 30 days before it expires.</CardDescription></CardHeader>
+          <Card className="border-none shadow-sm rounded-2xl"><CardHeader><CardTitle className="text-lg">Insurance</CardTitle>
+            <CardDescription>Certificate: <b>{data ? INSURANCE_STATUSES[data.insurance.status] : '…'}</b> · <Link href="/dashboard/provider#insurance-section" className="underline">{data?.insurance.status === 'missing' ? 'Upload it' : 'Upload a new one'}</Link></CardDescription>
+            <CardDescription>Customers see that you’re insured once our team has compared your certificate with these details. Changing either one sends it back to be checked. We remind you 30 days before it expires.</CardDescription></CardHeader>
             <CardContent className="grid sm:grid-cols-2 gap-3">
               {field('insuranceCarrier', 'Insurance company')}
               {field('policyNumber', 'Policy number')}

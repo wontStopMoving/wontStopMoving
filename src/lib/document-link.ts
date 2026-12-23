@@ -11,6 +11,10 @@ export function uploadedDocumentUrl(link: unknown, ownerId: string): string | nu
   return match && match[1] === firebaseConfig.storageBucket && match[2] === ownerId ? link : null;
 }
 
+/** A mover's insurance certificate, when it is a file they uploaded. */
+export const insuranceCertificate = (provider: { onboarding?: { insuranceUrl?: unknown }; insuranceDocs?: unknown }, uid: string) =>
+  uploadedDocumentUrl(provider.onboarding?.insuranceUrl || provider.insuranceDocs, uid);
+
 /** The type of an ID or insurance document we accept, or null. storage.rules (isDocument) decides the same way. */
 export function documentType(file: { name: string; type: string; size: number }): string | null {
   // Some browsers don't recognize iPhone photos and leave their type empty.

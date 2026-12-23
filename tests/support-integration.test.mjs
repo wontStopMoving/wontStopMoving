@@ -42,7 +42,8 @@ import { METROS } from '../src/lib/metros.ts';
 import { usableCredit, giftCardAmount, normalizeGiftCode, formatGiftCode, isGiftCodeCore } from '../src/lib/rewards.ts';
 import { diffPrices, describeChange } from '../src/lib/price-watch.ts';
 import { parseFeed, matchDemand } from '../src/lib/demand.ts';
-import { profileIssues, EMPTY_PROFILE } from '../src/lib/mover-profile.ts';
+import { profileIssues, EMPTY_PROFILE, insuranceStatus } from '../src/lib/mover-profile.ts';
+import { firebaseConfig } from '../src/firebase/config.ts';
 import { categoryBits, categoriesOf, keepCarrier, toCarrierTuple, importDue, columnChanges, filterCarriers, sortCarriers, tupleToMover, servicesLabel, KNOWN_COLUMNS, partnerScore, isPartnerCandidate, newPartnerCarriers, newCarrierAlerts, primaryCategory, CATEGORY_COLOR } from '../src/lib/carriers.ts';
 import { roadMilesBetween } from '../src/lib/distance.ts';
 import { calculateMoveTotal, mileageFee, isLongDistance, MILEAGE } from '../src/lib/pricing.ts';
@@ -2490,6 +2491,84 @@ test('mover credentials: issues block new jobs until fixed; movers edit their ow
   const row = list.movers.find(m => m.uid === mover.user.uid);
   assert.equal(row.profile.backgroundStatus, 'clear');
   assert.equal(row.blocking, false);
+  await deleteApp(mover.app);
+});
+
+test('insurance badge: shown and ranked only while a staff check matches the certificate and policy on file', async () => {
+  const mover = await extraUser('insured-mover@example.com', 'insured-mover'), uid = mover.user.uid, token = await mover.token();
+  const file = (name, owner = uid) => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2F${owner}%2Finsurance_1_${name}.pdf?alt=media&token=fixture`;
+  const provider = db.doc(`providers/${uid}`), compliance = db.doc(`providerCompliance/${uid}`);
+  const upload = link => provider.set({ onboarding: { insuranceUploaded: true, insuranceUrl: link } }, { merge: true });
+  await db.doc(`users/${uid}`).set({ role: 'provider', name: 'Insured Mover', email: 'insured-mover@example.com' });
+  await provider.set({ businessName: 'Insured Mover Fixture', status: 'approved', location: { lat: 64.84, lng: -147.72 }, geohash: geohashForLocation([64.84, -147.72]) });
+  await compliance.set({ backgroundNote: 'staff only', backgroundUpdatedBy: 'staff-uid' });
+  await upload(file('a')); // Everything here so far is what a mover's own browser can save.
+
+  // What a customer sees on the profile and in search, and the ranking score.
+  const shown = async () => {
+    const profile = await (await fetch(`${base}/api/public/providers/${uid}`)).json();
+    const { providers } = await (await fetch(`${base}/api/public/providers-near?lat=64.84&lng=-147.72&miles=5`, { headers: { 'X-Forwarded-For': '203.0.113.77' } })).json();
+    const found = providers.find(p => p.id === uid);
+    assert.equal(profile.insuranceVerified, found.verified);
+    return found;
+  };
+  const save = async policy => {
+    const response = await fetch(`${base}/api/provider/credentials`, authorized(token, { insuranceCarrier: 'Acme Insurance', policyNumber: 'POL-1', insuranceExpires: '2030-01-31', ...policy }));
+    const saved = await response.json();
+    assert.doesNotMatch(JSON.stringify(saved), /staff|CheckedBy|UpdatedBy|insuranceCheck"/); // Nothing staff recorded reaches the mover.
+    return saved.insurance.status;
+  };
+  const seen = { carrier: 'Acme Insurance', policyNumber: 'POL-1', expires: '2030-01-31', certificate: file('a') };
+  const check = async (insurance, as = adminToken) => (await fetch(`${base}/api/admin/credentials`, authorized(as, { uid, insurance }))).status;
+
+  assert.equal(await check(seen), 409); // No policy details to compare with yet.
+  assert.equal(await save(), 'waiting');
+  const before = await shown();
+  assert.equal(before.verified, false);
+  assert.equal(await check(seen, token), 403);
+  assert.equal(await check(seen, customerToken), 403);
+  for (const stale of [{ ...seen, policyNumber: 'POL-2' }, { ...seen, certificate: file('b') }, { ...seen, extra: true }, {}, true, 'yes', []]) assert.equal(await check(stale), 409, JSON.stringify(stale));
+  assert.equal((await shown()).verified, false);
+
+  assert.equal(await check(seen), 200);
+  const after = await shown();
+  assert.equal(after.verified, true);
+  assert.equal(Math.round(after.score - before.score), 8);
+  assert.equal(await save(), 'checked'); // Saving the same details again changes nothing.
+  const row = (await (await fetch(`${base}/api/admin/credentials`, { headers: { Authorization: `Bearer ${adminToken}` } })).json()).movers.find(m => m.uid === uid);
+  assert.equal(row.insurance.status, 'checked');
+  assert.equal(row.insurance.certificate, file('a'));
+  assert.ok(Date.now() - Date.parse(row.insurance.checkedAt) < 60_000);
+  assert.equal((await compliance.get()).data().insuranceCheckedBy, (await getAdminAuth(adminApp).getUserByEmail('test-admin@example.com')).uid);
+
+  // Any change by the mover sends it back to staff, on every page at once.
+  for (const change of [{ policyNumber: 'POL-2' }, { insuranceCarrier: 'Other Insurance' }, { insuranceExpires: '2031-01-31' }]) {
+    assert.equal(await save(change), 'waiting');
+    assert.equal((await shown()).verified, false);
+  }
+  assert.equal(await save(), 'checked');
+  await upload(file('b'));
+  assert.equal((await shown()).verified, false);
+  assert.equal(await check(seen), 409); // Staff still have the old certificate on screen.
+  for (const link of [file('a', 'someone-else'), 'https://example.com/coi.pdf', 'uploaded:coi.pdf']) {
+    await upload(link);
+    assert.equal(await save(), 'missing');
+    assert.equal(await check({ ...seen, certificate: link }), 409);
+  }
+  await upload(file('a'));
+  assert.equal((await shown()).verified, true);
+  assert.equal(await check(null), 200); // Staff can take it back.
+  assert.equal((await shown()).verified, false);
+
+  // The badge ends with the policy, without anyone doing anything.
+  const policy = { insuranceCarrier: seen.carrier, policyNumber: seen.policyNumber, insuranceExpires: seen.expires, insuranceCheck: seen };
+  assert.equal(insuranceStatus(policy, seen.certificate, Date.parse('2030-01-31T12:00:00Z')), 'checked');
+  assert.equal(insuranceStatus(policy, seen.certificate, Date.parse('2030-02-01T12:00:00Z')), 'expired');
+  const past = { ...seen, expires: '2026-01-31' };
+  await compliance.set({ insuranceExpires: past.expires, insuranceCheck: past }, { merge: true });
+  assert.equal((await shown()).verified, false);
+  assert.equal(await check(past), 409);
+  assert.equal((await fetch(`${base}/api/admin/credentials`, authorized(adminToken, { uid: 'nobody-here', insurance: null }))).status, 404);
   await deleteApp(mover.app);
 });
 

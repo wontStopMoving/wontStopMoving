@@ -52,6 +52,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { AVAILABLE_SERVICES } from "@/lib/services";
 import { AccountNumber } from '@/components/account-number';
+import { insuranceCertificate } from "@/lib/document-link";
+import { INSURANCE_STATUSES, type InsuranceStatus } from "@/lib/mover-profile";
 
 function ProviderDashboardContent() {
   const { user } = useUser();
@@ -71,6 +73,20 @@ function ProviderDashboardContent() {
 
   const { data: userProfile } = useDoc(userProfileRef);
   const { data: providerInfo, isLoading } = useDoc(providerRef);
+
+  // Only the server knows whether our team has checked the certificate on file.
+  const certificate = providerInfo && user ? insuranceCertificate(providerInfo, user.uid) : null;
+  const [review, setReview] = useState<{ status: InsuranceStatus; certificate: string | null } | null>(null);
+  useEffect(() => {
+    if (!certificate) return;
+    let current = true;
+    apiFetch<{ insurance: { status: InsuranceStatus; certificate: string | null } }>(auth, "/api/provider/credentials")
+      .then(({ insurance }) => { if (current) setReview(insurance); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [auth, certificate]);
+  // An answer about an earlier file says nothing about a new upload, which always waits for a check.
+  const insurance = !certificate ? "missing" : review && (review.certificate === certificate ? review.status : "waiting");
   const router = useRouter();
 
   // Accounts made by the old Google shortcut skipped the application:
@@ -380,7 +396,7 @@ function ProviderDashboardContent() {
     },
     {
       label: "4. Upload Certificate of Liability Insurance (COI)",
-      done: Boolean(providerInfo?.onboarding?.insuranceUploaded),
+      done: Boolean(certificate),
       anchor: "#insurance-section",
     },
     {
@@ -896,9 +912,9 @@ function ProviderDashboardContent() {
                 Certificate of Liability Insurance (PDF or Image)
               </p>
               <div className="flex items-center gap-2">
-                {providerInfo?.onboarding?.insuranceUploaded ? (
-                  <Badge className="bg-green-100 text-green-700 border-none text-[10px] font-black uppercase">
-                    Uploaded
+                {certificate ? (
+                  <Badge className={`border-none text-[10px] font-black uppercase ${insurance === "checked" ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
+                    {insurance ? INSURANCE_STATUSES[insurance] : "Uploaded"}
                   </Badge>
                 ) : (
                   <Badge
@@ -909,6 +925,11 @@ function ProviderDashboardContent() {
                   </Badge>
                 )}
               </div>
+              {certificate && (
+                <p className="text-xs text-slate-600">
+                  We compare it with the policy details on your <Link href="/dashboard/provider/credentials" className="font-bold underline">Credentials</Link> page. Customers see that you&apos;re insured once it&apos;s checked.
+                </p>
+              )}
             </div>
             <div>
               <input
@@ -925,19 +946,13 @@ function ProviderDashboardContent() {
                 type="button"
                 onClick={() => insuranceInputRef.current?.click()}
                 disabled={isUploading === "insurance"}
-                variant={
-                  providerInfo?.onboarding?.insuranceUploaded
-                    ? "outline"
-                    : "default"
-                }
+                variant={certificate ? "outline" : "default"}
                 className="h-12 px-8 rounded-xl font-black uppercase tracking-widest text-xs"
               >
                 {isUploading === "insurance" && (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 )}
-                {providerInfo?.onboarding?.insuranceUploaded
-                  ? "Update COI"
-                  : "Upload COI"}
+                {certificate ? "Update COI" : "Upload COI"}
               </Button>
             </div>
           </div>

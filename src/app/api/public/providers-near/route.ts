@@ -46,10 +46,10 @@ export async function GET(req: Request) {
       businessName: String(x.businessName || 'Moving provider').slice(0, 160), bio: String(x.bio || '').slice(0, 500),
       services: Array.isArray(x.services) ? x.services.filter((s: unknown) => typeof s === 'string').slice(0, 12) : [],
       rating: typeof x.rating === 'number' ? x.rating : 0, reviewCount: typeof x.reviewCount === 'number' ? x.reviewCount : 0,
-      hourlyRate: typeof x.hourlyRate === 'number' ? x.hourlyRate : null, verified: x.onboarding?.insuranceUploaded === true,
+      hourlyRate: typeof x.hourlyRate === 'number' ? x.hourlyRate : null,
       distance: distance === null ? null : Math.round(distance),
     }))));
-    const providers = ranked.map(({ rank, ...r }) => ({ ...r, jobsCompleted: rank.jobsCompleted }));
+    const providers = ranked.map(({ rank, ...r }) => ({ ...r, jobsCompleted: rank.jobsCompleted, verified: rank.verified }));
     return NextResponse.json({ providers, place, miles }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Provider search is temporarily unavailable. Please try again.' }, { status: 503 });

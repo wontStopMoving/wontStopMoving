@@ -5,7 +5,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { firebaseConfig } from '../../src/firebase/config';
 
-async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer', seed?: (db: Firestore, uid: string) => Promise<unknown>) {
+async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer' | 'provider', seed?: (db: Firestore, uid: string) => Promise<unknown>) {
   const projectId = 'demo-wsm';
   for (const host of [process.env.FIRESTORE_EMULATOR_HOST, process.env.FIREBASE_AUTH_EMULATOR_HOST]) {
     if (!host || !/^127\.0\.0\.1:\d+$/.test(host)) throw new Error('Staff smoke tests require loopback Firebase emulators.');
@@ -31,7 +31,7 @@ async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer',
   await page.route('https://identitytoolkit.googleapis.com/**', route => route.abort());
   await page.route('https://firestore.googleapis.com/**', route => route.abort());
   await page.goto('/login');
-  const portal = { admin: 'Admin', employee: 'Employee', customer: 'Customer' }[role];
+  const portal = { admin: 'Admin', employee: 'Employee', customer: 'Customer', provider: 'Provider' }[role];
   await page.getByRole('button', { name: `${portal} Sign In`, exact: true }).click();
   await page.getByLabel('Email Address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -167,6 +167,54 @@ test('admin opens a provider document only from that provider\'s own uploads', a
   for (const name of ['COI', 'ID']) await expect(unsafe.getByText(`${name} link can't be opened. Ask for a new upload.`, { exact: true })).toBeVisible();
   await expect(unsafe.getByRole('link')).toHaveCount(0);
   await expect(unsafe.getByRole('button', { name: /^View/ })).toHaveCount(0);
+});
+
+test('staff check an insurance certificate and the public badge follows', async ({ page }) => {
+  const uid = `fixture-insured-${randomUUID()}`;
+  const certificate = `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2F${uid}%2Finsurance_1_coi.pdf?alt=media&token=fixture`;
+  await signInPortal(page, 'admin', db => Promise.all([
+    db.doc(`providers/${uid}`).set({ status: 'approved', name: 'Fixture Insured', businessName: 'Fixture Insured Movers', onboarding: { insuranceUploaded: true, insuranceUrl: certificate } }),
+    db.doc(`providerCompliance/${uid}`).set({ insuranceCarrier: 'Acme Mutual', policyNumber: 'POL-7', insuranceExpires: '2030-01-31' }),
+  ]));
+  const expectBadge = async (shown: boolean) => {
+    await page.goto(`/marketplace/${uid}`);
+    await expect(page.getByRole('heading', { name: 'Fixture Insured Movers', exact: true })).toBeVisible();
+    await expect(page.getByText('Verified Insured')).toHaveCount(shown ? 1 : 0);
+  };
+  const row = page.locator(`#mover-${uid}`);
+  await expectBadge(false);
+  await page.goto('/dashboard/admin/providers');
+  await page.locator(`#provider-${uid}`).getByRole('link', { name: 'Record the insurance check' }).click();
+  await expect(row.getByText('Acme Mutual · policy POL-7 · expires 2030-01-31')).toBeVisible();
+  await expect(row.getByRole('link', { name: 'View certificate' })).toHaveAttribute('href', certificate);
+  await row.getByRole('button', { name: 'Mark insurance as checked for Fixture Insured' }).click();
+  await expect(row.getByText(/^Checked by our team on /)).toBeVisible();
+  await expectBadge(true);
+  await page.goto('/dashboard/admin/credentials');
+  await row.getByRole('button', { name: 'Undo the insurance check for Fixture Insured' }).click();
+  await expect(row.getByText('Received, waiting for our team to check it')).toBeVisible();
+  await expectBadge(false);
+});
+
+test('a mover sees whether their insurance certificate has been checked', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); // Movers mostly use their phones.
+  const policy = { insuranceCarrier: 'Acme Mutual', policyNumber: 'POL-7', insuranceExpires: '2030-01-31' };
+  await signInPortal(page, 'provider', (db, uid) => {
+    const certificate = `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/verifications%2F${uid}%2Finsurance_1_coi.pdf?alt=media&token=fixture`;
+    return Promise.all([
+      db.doc(`providers/${uid}`).set({ status: 'approved', name: 'Portal fixture', businessName: 'Portal fixture', onboarding: { insuranceUploaded: true, insuranceUrl: certificate } }),
+      db.doc(`providerCompliance/${uid}`).set({ ...policy, insuranceCheck: { carrier: policy.insuranceCarrier, policyNumber: policy.policyNumber, expires: policy.insuranceExpires, certificate } }),
+    ]);
+  });
+  await expect(page.locator('#insurance-section').getByText('Checked by our team')).toBeVisible();
+  await page.goto('/dashboard/provider/credentials');
+  await expect(page.getByText('Certificate: Checked by our team')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByLabel('Policy number').fill('POL-8');
+  await page.getByRole('button', { name: 'Save credentials' }).click();
+  await expect(page.getByText('Certificate: Received, waiting for our team to check it')).toBeVisible();
+  await page.goto('/dashboard/provider');
+  await expect(page.locator('#insurance-section').getByText('Received, waiting for our team to check it')).toBeVisible();
 });
 
 test('employees retain access to staff lookup through either URL', async ({ page }) => {
