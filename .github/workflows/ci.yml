@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+  schedule: # GitHub starts no run on main when Auto ship merges.
+    - cron: '47 8 * * *' # Every night, 08:47 UTC
   workflow_dispatch:
 
 permissions:
