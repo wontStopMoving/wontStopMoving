@@ -35,6 +35,9 @@ separate codes for each reservation.
   share; the provider allocation is unchanged. Reviews disclose the incentive.
   Review writes/eligibility are server-only; negative reviews receive the same
   refund and are displayed publicly. No incentive is tied to a Google review.
+- Anyone can read a review, so it has a random ID and leaves out the IDs of the
+  move and the customer. To find the move behind a review, staff look for the
+  job whose `reviewId` is the review's ID.
 - Tip checkout is unavailable until a real review exists. Optional tips pay 90%
   to the mover, retaining a disclosed 10% processing/platform fee, with no extra
   15% booking fee. Webhook replays cannot duplicate the tip transfer.

@@ -8,6 +8,9 @@ import { refundReviewedMove } from '@/lib/server/move-benefits';
  * A customer reviews the provider for their completed job: one review per
  * job, and the provider's average rating and count are updated in the same
  * transaction. The same refund is offered regardless of the star rating.
+ *
+ * Anyone can read a review, so it never names the job or the customer's
+ * account. The job keeps the review's ID instead, for staff.
  */
 export async function POST(req: Request) {
   try {
@@ -35,8 +38,9 @@ export async function POST(req: Request) {
       const providerRef = db.doc(`providers/${providerId}`);
       const provider = (await tx.get(providerRef)).data();
       const count = Number(provider?.reviewCount || 0), avg = Number(provider?.rating || 0);
-      tx.create(db.doc(`providers/${providerId}/reviews/${jobId}`), { jobId, providerId, customerId: user.uid, customerName: displayName, rating, comment: text, incentivized: job.reviewRefundEligible === true, createdAt: FieldValue.serverTimestamp() });
-      tx.update(jobRef, { reviewed: true, reviewRating: rating, reviewRefundStatus: job.reviewRefundEligible === true ? 'pending' : 'not_eligible' });
+      const reviewRef = providerRef.collection('reviews').doc();
+      tx.create(reviewRef, { providerId, customerName: displayName, rating, comment: text, incentivized: job.reviewRefundEligible === true, createdAt: FieldValue.serverTimestamp() });
+      tx.update(jobRef, { reviewed: true, reviewId: reviewRef.id, reviewRating: rating, reviewRefundStatus: job.reviewRefundEligible === true ? 'pending' : 'not_eligible' });
       if (provider) tx.update(providerRef, { reviewCount: count + 1, rating: Math.round(((avg * count + rating) / (count + 1)) * 100) / 100 });
     });
     const refundStatus = await refundReviewedMove(jobId);

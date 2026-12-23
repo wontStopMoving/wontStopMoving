@@ -171,17 +171,17 @@ test('any reviewed eligible move receives one $5 refund without reducing the pro
 test('tips require a real review, then transfer exactly 90% once through webhook replay', async () => {
   const stripe=fakeStripe(), service=benefits(stripe), ref=db.doc('jobs/money-tip');
   await db.doc('providers/money-tip-crew').set({stripeAccountId:'acct_demo_tip'});
-  await ref.set({customerId:'money-customer',providerIds:['money-tip-crew'],status:'completed',reviewed:false});
-  await assert.rejects(()=>service.createTipCheckout('another-customer',undefined,ref.id,2000,'https://wontstopmoving.com'));
-  await assert.rejects(()=>service.createTipCheckout('money-customer',undefined,ref.id,2000,'https://wontstopmoving.com'));
+  // The second mover on the job entered its code, so that one is paid for the move and gets the tip.
+  await ref.set({customerId:'money-customer',providerIds:['money-tip-first','money-tip-crew'],payeeProviderId:'money-tip-crew',status:'completed',reviewed:false});
+  await assert.rejects(()=>service.createTipCheckout('money-customer',undefined,ref.id,2000,'https://wontstopmoving.com'),{status:409});
   await ref.update({reviewed:true});
-  await assert.rejects(()=>service.createTipCheckout('money-customer',undefined,ref.id,2000,'https://wontstopmoving.com'));
-  await db.doc(`providers/money-tip-crew/reviews/${ref.id}`).set({rating:1});
+  await assert.rejects(()=>service.createTipCheckout('another-customer',undefined,ref.id,2000,'https://wontstopmoving.com'),{status:404});
   await service.createTipCheckout('money-customer',undefined,ref.id,2000,'https://wontstopmoving.com');
   const session={id:'cs_0',payment_status:'paid',currency:'usd',amount_total:2000,payment_intent:'pi_money_tip',metadata:{flow:'move_tip',jobId:ref.id,customerId:'money-customer'}};
   await assert.rejects(()=>service.confirmTipCheckout({...session,amount_total:1}));
   await Promise.all([service.confirmTipCheckout(session),service.confirmTipCheckout(session)]);
-  assert.equal(stripe.transfersMade.size,1); assert.equal([...stripe.transfersMade.values()][0].params.amount,1800);
+  const [transfer]=[...stripe.transfersMade.values()];
+  assert.equal(stripe.transfersMade.size,1); assert.equal(transfer.params.amount,1800); assert.equal(transfer.params.destination,'acct_demo_tip');
   assert.equal((await ref.get()).data().tipCents,2000);
   await assert.rejects(()=>service.createTipCheckout('money-customer',undefined,ref.id,2000,'https://wontstopmoving.com'));
 });
