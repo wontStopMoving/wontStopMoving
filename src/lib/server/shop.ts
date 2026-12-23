@@ -2,7 +2,7 @@ import { BUSINESS_CONTACT } from '@/lib/business-contact';
 import type Stripe from 'stripe';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebase-admin';
-import { HttpError, requireStripe } from './auth';
+import { HttpError, requireStripe, isId } from './auth';
 import { enqueueEmail } from './notifications';
 import { stripe } from '@/lib/stripe';
 import { FULFILLMENT, priceCart, SALES_TAX_RATE, type Fulfillment } from '@/lib/shop';
@@ -22,7 +22,7 @@ export async function createShopCheckout(opts: { uid: string; email: string; ori
   const db = adminDb();
   let jobId: string | null = null;
   if (fulfillment === 'with-move') {
-    if (typeof opts.jobId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(opts.jobId)) throw new HttpError(400, 'Choose the move to bring your supplies with.');
+    if (!isId(opts.jobId)) throw new HttpError(400, 'Choose the move to bring your supplies with.');
     const job = (await db.doc(`jobs/${opts.jobId}`).get()).data();
     if (!job || job.customerId !== opts.uid || ['completed', 'cancelled'].includes(job.status)) throw new HttpError(400, 'That move isn’t available. Choose delivery or pickup instead.');
     jobId = opts.jobId;

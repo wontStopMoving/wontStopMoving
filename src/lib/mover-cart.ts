@@ -7,7 +7,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 }, 'Choose a valid date.');
 export const moverCartItem = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
-  providerId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+  providerId: z.string().regex(/^(?!__.*__$)[A-Za-z0-9_-]{1,128}$/),
   providerName: z.string().max(160).optional(),
   hours: z.number().int().min(2).max(24),
   moveDate: date,

@@ -56,7 +56,7 @@ export async function POST(req: Request) {
         case 'schedule': {
           if (post.status === 'rejected') throw new HttpError(409, 'Rejected posts can’t be scheduled.');
           const when = typeof body.publishAt === 'string' ? Date.parse(body.publishAt) : NaN;
-          if (Number.isNaN(when) || when > Date.now() + 366 * 86400000) throw new HttpError(400, 'Choose a publish date within the next year.');
+          if (!(when > 0 && when < Date.now() + 366 * 86400000)) throw new HttpError(400, 'Choose a publish date within the next year.');
           tx.update(ref, { status: 'scheduled', publishAt: Timestamp.fromMillis(when), approvedBy: user.uid, ...by });
           return when <= Date.now() ? 'published' : 'scheduled';
         }

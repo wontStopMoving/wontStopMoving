@@ -62,6 +62,7 @@ export async function POST(req: Request) {
 
     if (body.action === 'cancel') {
       const email = normalizeEmail(body.email);
+      if (!isEmail(email)) throw new HttpError(400, 'Choose an invite.');
       await db.doc(`adminInvites/${email}`).set({ status: 'cancelled', cancelledBy: user.uid, cancelledAt: FieldValue.serverTimestamp() }, { merge: true });
       return NextResponse.json({ status: 'cancelled' });
     }

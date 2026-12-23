@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     const db = adminDb();
     const profile = (await db.doc(`users/${user.uid}`).get()).data();
     const first = String(profile?.firstName || profile?.name || '').trim().split(/\s+/)[0] || 'Customer';
-    const lastInitial = String(profile?.lastName || String(profile?.name || '').trim().split(/\s+/)[1] || '').trim().charAt(0);
+    const [lastInitial] = String(profile?.lastName || String(profile?.name || '').trim().split(/\s+/)[1] || '').trim();
     const displayName = `${first}${lastInitial ? ` ${lastInitial.toUpperCase()}.` : ''}`.slice(0, 40);
 
     await db.runTransaction(async tx => {

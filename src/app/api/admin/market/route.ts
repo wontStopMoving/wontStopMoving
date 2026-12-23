@@ -116,12 +116,12 @@ export async function POST(req: Request) {
       }
       const patch: Record<string, unknown> = { dot, updatedBy: user.uid, updatedAt: FieldValue.serverTimestamp() };
       const changes: string[] = [];
-      if (typeof body.stage === 'string') { if (!(body.stage in STAGES)) throw new HttpError(400, 'Choose a stage.'); patch.stage = body.stage; changes.push(`Stage: ${STAGES[body.stage as TakeoverStage]}`); }
+      if (typeof body.stage === 'string') { if (!Object.hasOwn(STAGES, body.stage)) throw new HttpError(400, 'Choose a stage.'); patch.stage = body.stage; changes.push(`Stage: ${STAGES[body.stage as TakeoverStage]}`); }
       if (typeof body.notes === 'string') patch.notes = body.notes.trim().slice(0, 5000);
       if (body.assets && typeof body.assets === 'object') {
         // set() with merge needs a nested object (dotted keys would be literal field names).
         const assets: Record<string, boolean> = {};
-        for (const [k, v] of Object.entries(body.assets as Record<string, unknown>)) if (k in ASSETS) { assets[k] = v === true; changes.push(`${ASSETS[k as AssetKey]}: ${v === true ? 'yes' : 'no'}`); }
+        for (const [k, v] of Object.entries(body.assets as Record<string, unknown>)) if (Object.hasOwn(ASSETS, k)) { assets[k] = v === true; changes.push(`${ASSETS[k as AssetKey]}: ${v === true ? 'yes' : 'no'}`); }
         if (Object.keys(assets).length) patch.assets = assets;
       }
       if (changes.length) patch.log = FieldValue.arrayUnion({ at: new Date().toISOString(), by: user.email || user.uid, text: changes.join('; ') });

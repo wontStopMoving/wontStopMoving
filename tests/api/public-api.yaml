@@ -1,0 +1,640 @@
+openapi: 3.1.0
+info:
+  title: Won't Stop Moving public API
+  version: 1.0.0
+  description: >-
+    Every API route that answers without a sign-in, described as the code
+    behaves. Where a value must be known to the site, a made-up one from
+    fixtures.mjs is offered next to the pattern, so that about half of the
+    generated requests get past the first check. The API fuzz tests generate requests from this file and compare
+    the answers with it, so a route change that belongs in public answers
+    belongs here too. routes.test.mjs fails when a public route is missing.
+    This is a test file: the document published for AI agents is /openapi.json.
+
+paths:
+  /api/distance:
+    get:
+      operationId: distance
+      parameters:
+        - { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/Zip' }, example: '75201' }
+        - { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/Zip' }, example: '10001' }
+      responses:
+        '200':
+          description: Road miles and the mileage fee, or no miles when a ZIP code is unknown.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [miles]
+                    additionalProperties: false
+                    properties: { miles: { type: 'null' } }
+                  - type: object
+                    required: [miles, fee, includedMiles, perMile, longDistance]
+                    additionalProperties: false
+                    properties:
+                      miles: { type: number, minimum: 0, maximum: 10000 }
+                      fee: { type: number, minimum: 0 }
+                      includedMiles: { type: number, minimum: 0 }
+                      perMile: { type: number, minimum: 0 }
+                      longDistance: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/feedback:
+    post:
+      operationId: feedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, id, token, score]
+              properties:
+                kind: { enum: [ticket, request] }
+                id: { anyOf: [{ const: fixture-ticket }, { $ref: '#/components/schemas/Id' }] }
+                token: { $ref: '#/components/schemas/Token' }
+                score: { type: integer, minimum: 1, maximum: 5 }
+                comment: { description: Cut to 1000 characters. Anything but text is ignored. }
+            example: { kind: ticket, id: fixture-ticket, token: FIXTURE_TOKEN, score: 5, comment: Great crew }
+      responses:
+        '200':
+          description: The rating was saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [saved]
+                additionalProperties: false
+                properties: { saved: { const: true } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/movers/{region}/{city}:
+    get:
+      operationId: cityMovers
+      parameters:
+        - { name: region, in: path, required: true, schema: { anyOf: [{ enum: [az, tx] }, { type: string, pattern: '^[a-z]{2}$' }] }, example: az }
+        - { name: city, in: path, required: true, schema: { anyOf: [{ enum: [queen-creek, dallas] }, { type: string, pattern: '^[a-z0-9-]{1,120}$' }] }, example: queen-creek }
+        - { name: date, in: query, schema: { anyOf: [{ type: string, format: date }, { const: '' }] }, example: '2035-06-15' }
+      responses:
+        '200':
+          description: Movers who can be booked in this city.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers, coverageLocated, city, region]
+                additionalProperties: false
+                properties:
+                  coverageLocated: { type: boolean }
+                  city: { type: string, minLength: 1 }
+                  region: { type: string, minLength: 1 }
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, bio, hourlyRate, minimumHours, services, featured, topRated, rating, reviewCount, jobsCompleted, distance, score]
+                      additionalProperties: false
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        name: { type: string, minLength: 1, maxLength: 160 }
+                        bio: { type: string, maxLength: 1000 }
+                        hourlyRate: { type: number, minimum: 45, maximum: 1000 }
+                        minimumHours: { type: integer, minimum: 2, maximum: 24 }
+                        services: { type: array, items: { type: string } }
+                        featured: { type: boolean }
+                        topRated: { type: boolean }
+                        rating: { type: number, minimum: 0, maximum: 5 }
+                        reviewCount: { type: integer, minimum: 0 }
+                        jobsCompleted: { type: integer, minimum: 0 }
+                        distance: { type: [integer, 'null'], minimum: 0 }
+                        score: { type: number, description: Search ranking }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/movers/locations:
+    get:
+      operationId: regionCities
+      parameters:
+        - { name: region, in: query, required: true, schema: { type: string, pattern: '^[a-z]{2}$' }, example: tx }
+      responses:
+        '200':
+          description: The cities we list in a state or province.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cities]
+                additionalProperties: false
+                properties:
+                  cities:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, slug]
+                      additionalProperties: false
+                      properties:
+                        name: { type: string, minLength: 1 }
+                        slug: { type: string, pattern: '^[a-z0-9-]+$' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/movers/providers/{providerId}:
+    get:
+      operationId: bookableMover
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { $ref: '#/components/schemas/MoverId' }, example: fixture-mover }
+      responses:
+        '200':
+          description: Price and services of a mover who can be booked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, businessName, hourlyRate, minimumHours, services]
+                additionalProperties: false
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  businessName: { type: string, minLength: 1 }
+                  hourlyRate: { type: number, minimum: 45, maximum: 1000 }
+                  minimumHours: { type: integer, minimum: 2, maximum: 24 }
+                  services: { type: array, items: { type: string } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/movers/guest-checkout:
+    post:
+      operationId: guestCheckout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, contactPhone, termsAccepted, termsVersion, requestId, items]
+              properties:
+                name: { type: string, minLength: 2, description: Cut to 120 characters. }
+                email: { type: string, pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$', maxLength: 254 }
+                contactPhone: { type: string, pattern: '^[0-9]{10,15}$' }
+                phone: { description: Mobile number for texts. Only read when smsConsent is true. }
+                smsConsent: { description: Anything but true or false counts as no answer. }
+                smsDisclosureVersion: { description: The wording the visitor saw. Only read when smsConsent is true. }
+                smsSourcePage: { description: Anything but a page of ours is ignored. }
+                termsAccepted: { const: true }
+                termsVersion: { anyOf: [{ const: TERMS_VERSION }, { type: string }] }
+                requestId: { type: string, pattern: '^[a-zA-Z0-9_-]{16,80}$' }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: object
+                    required: [id, providerId, hours, moveDate, service, preferredStartTime, pickupAddress, dropoffAddress, region, city]
+                    properties:
+                      id: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' }
+                      providerId: { $ref: '#/components/schemas/MoverId' }
+                      providerName: { type: string, maxLength: 160 }
+                      hours: { type: integer, minimum: 2, maximum: 24 }
+                      moveDate: { type: string, format: date }
+                      service: { enum: [loading, unloading, packing, cleaning, heavy] }
+                      preferredStartTime: { enum: [morning, afternoon, evening] }
+                      pickupAddress: { type: string, minLength: 5, maxLength: 300 }
+                      dropoffAddress: { type: string, minLength: 5, maxLength: 300 }
+                      region: { anyOf: [{ const: az }, { type: string, pattern: '^[a-z]{2}$' }] }
+                      city: { anyOf: [{ const: queen-creek }, { type: string, pattern: '^[a-z0-9-]{1,120}$' }] }
+                      quotedRate: { type: number }
+            example:
+              name: Fixture Guest
+              email: guest@example.com
+              contactPhone: '2145550100'
+              termsAccepted: true
+              termsVersion: TERMS_VERSION
+              requestId: fixture-request-0001
+              items:
+                - { id: item-1, providerId: fixture-mover, hours: 3, moveDate: '2035-06-15', service: loading, preferredStartTime: morning, pickupAddress: 1 Fixture Street, dropoffAddress: 2 Fixture Street, region: az, city: queen-creek, quotedRate: 60 }
+      responses:
+        '200':
+          description: Where to pay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, orderId]
+                additionalProperties: false
+                properties:
+                  url: { type: string, pattern: '^https://checkout\.stripe\.com/' }
+                  orderId: { type: string, pattern: '^[a-f0-9]{64}$' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/movers/guest-confirm:
+    post:
+      operationId: guestConfirm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId: { anyOf: [{ const: cs_test_fixtureguestunpaid }, { type: string, pattern: '^cs_[A-Za-z0-9_]{10,200}$' }] }
+            example: { sessionId: cs_test_fixtureguestunpaid }
+      responses:
+        '200':
+          description: Whether the checkout has been paid.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [paid]
+                additionalProperties: false
+                properties: { paid: { type: boolean } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/public/check-mover:
+    get:
+      operationId: findMover
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1 }, description: Two characters or more. An emoji counts as two. Cut to 80., example: Fixture Movers }
+        - { name: state, in: query, schema: {}, description: Two letters. Anything else is ignored., example: TX }
+      responses:
+        '200':
+          description: Moving companies in the federal register that match.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                additionalProperties: false
+                properties:
+                  results:
+                    type: array
+                    maxItems: 15
+                    items:
+                      type: object
+                      required: [dot, name, legalName, city, state, active, trucks]
+                      additionalProperties: false
+                      properties:
+                        dot: { type: string, pattern: '^[0-9]{1,9}$' }
+                        name: { type: string }
+                        legalName: { type: string }
+                        city: { type: string }
+                        state: { type: string }
+                        active: { type: boolean }
+                        trucks: { type: number, minimum: 0 }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/public/check-mover/{dot}:
+    get:
+      operationId: checkMover
+      parameters:
+        - { name: dot, in: path, required: true, schema: { anyOf: [{ const: '1234567' }, { type: string, pattern: '^[0-9]{1,9}$' }] }, example: '1234567' }
+      responses:
+        '200':
+          description: A moving company's federal record and what it means.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company, facts, verdict, links]
+                additionalProperties: false
+                properties:
+                  company:
+                    type: object
+                    required: [dot, mc, name, legalName, city, state, trucks, drivers, since, householdGoods]
+                    additionalProperties: false
+                    properties:
+                      dot: { type: string, pattern: '^[0-9]{1,9}$' }
+                      mc: { type: string }
+                      name: { type: string }
+                      legalName: { type: string }
+                      city: { type: string }
+                      state: { type: string }
+                      trucks: { type: number, minimum: 0 }
+                      drivers: { type: number, minimum: 0 }
+                      since: { type: string }
+                      householdGoods: { type: boolean }
+                  facts:
+                    type: object
+                    required: [status, interstate, hhgAuthority, commonActive, brokerActive, liabilityOnFile, cargoOnFile, revokedOn, years, safety, state, units]
+                    additionalProperties: false
+                    properties:
+                      status: { type: string }
+                      interstate: { type: boolean }
+                      hhgAuthority: { type: [boolean, 'null'] }
+                      commonActive: { type: [boolean, 'null'] }
+                      brokerActive: { type: [boolean, 'null'] }
+                      liabilityOnFile: { type: [number, 'null'] }
+                      cargoOnFile: { type: [number, 'null'] }
+                      revokedOn: { type: [string, 'null'] }
+                      years: { type: integer, minimum: 0 }
+                      safety: { type: string }
+                      state: { type: string }
+                      units: { type: number, minimum: 0 }
+                  verdict:
+                    type: object
+                    required: [level, headline, checks, notes]
+                    additionalProperties: false
+                    properties:
+                      level: { enum: [good, caution, bad] }
+                      headline: { type: string, minLength: 1 }
+                      notes: { type: array, items: { type: string } }
+                      checks:
+                        type: array
+                        items:
+                          type: object
+                          required: [ok, text]
+                          additionalProperties: false
+                          properties: { ok: { type: [boolean, 'null'] }, text: { type: string, minLength: 1 } }
+                  links:
+                    type: object
+                    required: [safer, protectYourMove]
+                    additionalProperties: false
+                    properties:
+                      safer: { type: string, pattern: '^https://safer\.fmcsa\.dot\.gov/' }
+                      protectYourMove: { type: string, pattern: '^https://www\.fmcsa\.dot\.gov/' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/public/providers-near:
+    get:
+      operationId: moversNear
+      description: >-
+        Needs an address (q or zip) or a point (lat and lng); without one the
+        answer is 400. A point is only read when there is no address.
+      parameters:
+        - { name: q, in: query, schema: { anyOf: [{ enum: ['85142', 'Queen Creek, AZ', '100 Main St, Dallas'] }, {}] }, description: Cut to 200 characters., example: '85142' }
+        - { name: zip, in: query, schema: { anyOf: [{ const: '85142' }, {}] } }
+        - { name: lat, in: query, schema: { anyOf: [{ type: number, minimum: -90, maximum: 90 }, {}] } }
+        - { name: lng, in: query, schema: { anyOf: [{ type: number, minimum: -180, maximum: 180 }, {}] } }
+        - { name: miles, in: query, schema: { anyOf: [{ type: number }, {}] }, description: Kept between 5 and 200. Anything but a number counts as 50., example: 50 }
+      responses:
+        '200':
+          description: Approved movers around a place.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers, place, miles]
+                additionalProperties: false
+                properties:
+                  place: { type: [string, 'null'], maxLength: 200 }
+                  miles: { type: integer, minimum: 5, maximum: 200 }
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, businessName, bio, services, rating, reviewCount, hourlyRate, verified, distance, jobsCompleted, featured, topRated, score]
+                      additionalProperties: false
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        businessName: { type: string, minLength: 1, maxLength: 160 }
+                        bio: { type: string, maxLength: 500 }
+                        services: { type: array, maxItems: 12, items: { type: string } }
+                        rating: { type: number, minimum: 0, maximum: 5 }
+                        reviewCount: { type: integer, minimum: 0 }
+                        hourlyRate: { type: [number, 'null'] }
+                        verified: { type: boolean }
+                        distance: { type: [integer, 'null'], minimum: 0, maximum: 200 }
+                        jobsCompleted: { type: integer, minimum: 0 }
+                        featured: { type: boolean }
+                        topRated: { type: boolean }
+                        score: { type: number, description: Search ranking }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/public/providers/{providerId}:
+    get:
+      operationId: moverProfile
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { $ref: '#/components/schemas/MoverId' }, example: fixture-mover }
+      responses:
+        '200':
+          description: The public profile of an approved mover.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, businessName, bio, services, status, hourlyRate, minimumHours, hasServiceArea, insuranceVerified, backgroundClear]
+                additionalProperties: false
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  businessName: { type: string, minLength: 1, maxLength: 160 }
+                  bio: { type: string, maxLength: 2000 }
+                  services: { type: array, maxItems: 20, items: { type: string } }
+                  status: { const: approved }
+                  hourlyRate: { type: [number, 'null'] }
+                  minimumHours: { type: [number, 'null'] }
+                  hasServiceArea: { type: boolean }
+                  insuranceVerified: { type: boolean }
+                  backgroundClear: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/public/site-audit:
+    post:
+      operationId: siteAudit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties: { url: { $ref: '#/components/schemas/Website' } }
+            example: { url: 'https://fixture-mover.example' }
+      responses:
+        '200':
+          description: The score card of a moving company's website.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [auditedAt, url, companyName, city, usdot, ttfbMs, htmlKb, score, grade, pillars, checks]
+                additionalProperties: false
+                properties:
+                  auditedAt: { type: string }
+                  url: { type: string, pattern: '^https?://' }
+                  companyName: { type: string }
+                  city: { type: string }
+                  usdot: { type: string }
+                  ttfbMs: { type: number, minimum: 0 }
+                  htmlKb: { type: number, minimum: 0 }
+                  score: { type: number, minimum: 0, maximum: 100 }
+                  grade: { enum: [A, B, C, D, F] }
+                  pillars: { type: object }
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, pillar, title, weight, pass, impact, detail, fix]
+                      additionalProperties: false
+                      properties:
+                        id: { type: string }
+                        pillar: { enum: [conversion, trust, seo, ai] }
+                        title: { type: string }
+                        weight: { type: number }
+                        pass: { type: boolean }
+                        impact: { enum: [High, Medium, Low] }
+                        detail: { type: string }
+                        fix: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/public/site-audit/lead:
+    post:
+      operationId: siteAuditLead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, url]
+              properties:
+                email: { type: string, pattern: '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$', maxLength: 160 }
+                name: { type: string, minLength: 2, description: Cut to 120 characters. }
+                phone: { description: Cut to 32 characters. Anything but text is ignored. }
+                url: { $ref: '#/components/schemas/Website' }
+            example: { email: owner@example.com, name: Fixture Owner, phone: '2145550100', url: 'https://fixture-mover.example' }
+      responses:
+        '200':
+          description: The starter files for the audited website.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unlocked, companyName, score, grade, llmsTxt, jsonLd, robotsTxt]
+                additionalProperties: false
+                properties:
+                  unlocked: { const: true }
+                  companyName: { type: string }
+                  score: { type: number, minimum: 0, maximum: 100 }
+                  grade: { enum: [A, B, C, D, F] }
+                  llmsTxt: { type: string }
+                  jsonLd: { type: string }
+                  robotsTxt: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/public/site-audit/unsubscribe:
+    parameters:
+      - { name: t, in: query, required: true, schema: { anyOf: [{ const: FIXTURE_TOKEN }, { type: string, pattern: '^[a-f0-9]{32,64}$' }] }, example: FIXTURE_TOKEN }
+    get:
+      operationId: auditUnsubscribePage
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        '400': { $ref: '#/components/responses/Page' }
+    post:
+      operationId: auditUnsubscribe
+      responses:
+        '200': { $ref: '#/components/responses/Unsubscribed' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/support:
+    post:
+      operationId: support
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, subject, message]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+                phone: { type: string, maxLength: 40 }
+                subject: { type: string, minLength: 2, maxLength: 200 }
+                message: { type: string, minLength: 10, maxLength: 5000 }
+                smsConsent: { type: boolean }
+                smsDisclosureVersion: { type: string, maxLength: 40 }
+                smsSourcePage: { type: string, maxLength: 500 }
+                website: { const: '', description: A trap for spam. People never see this field. }
+            example: { name: Fixture Customer, email: customer@example.com, subject: Moving in June, message: Do you move pianos up one flight of stairs? }
+      responses:
+        '201':
+          description: The message was saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticketId]
+                additionalProperties: false
+                properties: { ticketId: { $ref: '#/components/schemas/Id' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /api/unsubscribe:
+    post:
+      operationId: unsubscribe
+      parameters:
+        - { name: q, in: query, required: true, schema: { anyOf: [{ const: fixture-quote }, { $ref: '#/components/schemas/Id' }] }, example: fixture-quote }
+        - { name: t, in: query, required: true, schema: { $ref: '#/components/schemas/Token' }, example: FIXTURE_TOKEN }
+      responses:
+        '200': { $ref: '#/components/responses/Unsubscribed' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/zip/{zip}:
+    get:
+      operationId: zipCode
+      parameters:
+        - { name: zip, in: path, required: true, schema: { type: string, pattern: '^[0-9]{5}' }, description: Anything after five digits is ignored., example: '75201' }
+      responses:
+        '200':
+          description: The city of a ZIP code and whether we serve it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [zip, city, stateCode, state, servedState, servedCity, href]
+                additionalProperties: false
+                properties:
+                  zip: { $ref: '#/components/schemas/Zip' }
+                  city: { type: string, minLength: 1 }
+                  stateCode: { type: string, pattern: '^[A-Z]{2}$' }
+                  state: { type: string, minLength: 2 }
+                  servedState: { type: boolean }
+                  servedCity: { type: boolean }
+                  href: { type: [string, 'null'], pattern: '^/locations/' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  schemas:
+    Id: { type: string, pattern: '^[A-Za-z0-9_-]{1,128}$' }
+    MoverId: { anyOf: [{ const: fixture-mover }, { $ref: '#/components/schemas/Id' }] }
+    Token: { anyOf: [{ const: FIXTURE_TOKEN }, { type: string, pattern: '^[a-f0-9]{36}$' }] }
+    Website: { anyOf: [{ enum: ['https://fixture-mover.example', 'https://fixture-private.example', 'http://127.0.0.1'] }, { type: string, minLength: 1, maxLength: 2000 }] }
+    Zip: { anyOf: [{ enum: ['75201', '10001', '85142'] }, { type: string, pattern: '^[0-9]{5}$' }] }
+  responses:
+    Error:
+      description: A short message for the visitor, and nothing else.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            additionalProperties: false
+            properties: { error: { type: string, minLength: 1, maxLength: 500 }, code: { type: string } }
+    Unsubscribed:
+      description: No more of these emails will be sent.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [unsubscribed]
+            additionalProperties: false
+            properties: { unsubscribed: { const: true } }
+    Page:
+      description: A page for people who open the link in a browser.
+      content:
+        text/html:
+          schema: { type: string }

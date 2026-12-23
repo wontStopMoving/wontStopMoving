@@ -39,7 +39,7 @@ const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(
 /** Assigns (or, with remove, unassigns) one person. Returns false if nothing changed. */
 export async function setAssignment(opts: { jobId: string; kind: AssigneeKind; assigneeId: string; agentRole?: AgentJobRole; remove?: boolean; note?: string; actor: Actor }): Promise<boolean> {
   const { jobId, kind, assigneeId, agentRole, remove, actor } = opts;
-  if (kind === 'agent' && (!agentRole || !(agentRole in AGENT_JOB_ROLES))) throw new HttpError(400, 'Choose the agent’s role on this move.');
+  if (kind === 'agent' && (!agentRole || !Object.hasOwn(AGENT_JOB_ROLES, agentRole))) throw new HttpError(400, 'Choose the agent’s role on this move.');
   const info = await assigneeInfo(kind, assigneeId);
   if (!remove && !info.eligible) throw new HttpError(409, info.reason || 'That person can’t be assigned.');
   const db = adminDb(), jobRef = db.doc(`jobs/${jobId}`);

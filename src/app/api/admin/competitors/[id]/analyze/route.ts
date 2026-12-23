@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     catch (error) {
       if (error instanceof HttpError) throw error;
       console.error('Competitor analysis failed', id, error);
-      throw new HttpError(502, error instanceof Error && /not found|just analyzed/.test(error.message) ? error.message : 'The AI analysis failed. Try again in a minute.');
+      throw new HttpError(502, 'The AI analysis failed. Try again in a minute.');
     }
   } catch (error) { return errorResponse(error); }
 }

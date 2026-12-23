@@ -10,5 +10,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ provide
     const p = (await adminDb().doc(`providers/${providerId}`).get()).data();
     if (!p || p.status !== 'approved' || !validProviderPricing(p.hourlyRate,p.minimumHours) || p.stripeOnboardingComplete !== true || !String(p.stripeAccountId || '').startsWith('acct_')) return NextResponse.json({ error: 'Provider unavailable for booking.' }, { status: 404 });
     return NextResponse.json({ id: providerId, businessName: String(p.businessName || 'Moving provider'), hourlyRate: p.hourlyRate, minimumHours: p.minimumHours, services: Array.isArray(p.services) ? p.services.filter((value: unknown) => typeof value === 'string') : [] }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch { return NextResponse.json({ error: 'Provider lookup is temporarily unavailable.' }, { status: 503 }); }
+  } catch (error) { console.error('Mover lookup failed', error); return NextResponse.json({ error: 'Provider lookup is temporarily unavailable.' }, { status: 503 }); }
 }

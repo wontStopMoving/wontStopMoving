@@ -53,4 +53,5 @@ firestore-debug.log
 /test-results/
 /playwright-report/
 /zap-report/
+/api-report/
 /blob-report/

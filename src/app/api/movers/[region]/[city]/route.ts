@@ -27,5 +27,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ region: 
     const ranked = rankProviders(await Promise.all(providers.map(async ({ doc, ...provider }) => ({ ...provider, rank: await rankInput(db, doc.id, doc.data()) }))))
       .map(({ rank, ...provider }) => ({ ...provider, jobsCompleted: rank.jobsCompleted }));
     return NextResponse.json({ providers: ranked, coverageLocated: !!center, city: place.city, region: place.name }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch { return NextResponse.json({ error: 'Provider search is temporarily unavailable. Please try again.' }, { status: 503 }); }
+  } catch (error) { console.error('Provider search failed', error); return NextResponse.json({ error: 'Provider search is temporarily unavailable. Please try again.' }, { status: 503 }); }
 }

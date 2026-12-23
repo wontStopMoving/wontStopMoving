@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import twilio from 'twilio';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { spawn } from 'node:child_process';
+import { startServer } from './local-server.mjs';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || process.env.GCLOUD_PROJECT !== 'demo-wsm') throw new Error('Demo emulator required.');
 const BUSINESS = '+18887416683', SID = 'AC' + '1'.repeat(32);
@@ -13,23 +13,20 @@ const app = initializeApp({ projectId: 'demo-wsm' }, 'phone-ivr'), db = getFires
 const callSid = n => 'CA' + String(n).padStart(32, '0');
 
 // Starts its own copy of the built site with voice switched on (the shared test server keeps it off).
-let server; const PORT = 9016, base = `http://127.0.0.1:${PORT}`;
+let server;
 async function hit(name, params, query = '') {
   const path = `/api/webhooks/twilio/${name}${query}`, body = { AccountSid: SID, ...params };
   const signature = twilio.getExpectedTwilioSignature('wsm-test-webhook-token', `https://wontstopmoving.com${path}`, body);
-  const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': signature }, body: new URLSearchParams(body) });
+  const res = await fetch(`${server.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': signature }, body: new URLSearchParams(body) });
   return { status: res.status, xml: await res.text() };
 }
 const log = async sid => (await db.doc(`phoneInbox/${sid}`).get()).data();
 before(async () => {
-  const env = { ...process.env, GCLOUD_PROJECT: 'demo-wsm', TWILIO_ACCOUNT_SID: SID, TWILIO_AUTH_TOKEN: 'wsm-test-webhook-token', TWILIO_FROM_NUMBER: BUSINESS, TWILIO_VOICE_ENABLED: 'true', TWILIO_VOICEMAIL_ENABLED: 'false', TWILIO_TOLL_FREE_VERIFIED: 'false', ZOHO_SMTP_PASS: 'test-placeholder', GEMINI_API_KEY: '' };
-  delete env.TWILIO_VOICE_FORWARD_TO;
-  server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(PORT)], { env, stdio: 'ignore' });
-  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/api/admin/phone`)).status === 401) break; } catch {} await new Promise(r => setTimeout(r, 200)); }
+  server = await startServer(9016, { TWILIO_VOICE_ENABLED: 'true', TWILIO_VOICE_FORWARD_TO: undefined });
   await db.doc('users/phone-ivr-provider').set({ role: 'provider', name: 'Pat Mover', phone: '+14155550123' });
   await db.doc('phoneBlocklist/4155550666').set({ phone: '+14155550666' });
 });
-after(async () => { server?.kill(); await db.doc('users/phone-ivr-provider').delete(); await db.doc('phoneBlocklist/4155550666').delete(); await deleteApp(app); });
+after(async () => { server?.stop(); await db.doc('users/phone-ivr-provider').delete(); await db.doc('phoneBlocklist/4155550666').delete(); await deleteApp(app); });
 
 test('unknown callers must press a key; silence twice is logged as likely spam', async () => {
   const sid = callSid(1);

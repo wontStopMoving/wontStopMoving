@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { Type } from '@google/genai';
+import { HttpError } from './auth';
 import { adminDb } from './firebase-admin';
 import { generateJson } from './gemini';
 import { fetchPublicPageText } from './safe-fetch';
@@ -83,9 +84,9 @@ const fmt = (m: Metrics) => METRICS.filter(x => typeof m[x.key] === 'number').ma
 export async function analyzeCompetitor(id: string): Promise<{ websiteRead: boolean; websiteError?: string }> {
   const db = adminDb(), ref = db.doc(`competitors/${id}`);
   const c = (await ref.get()).data();
-  if (!c) throw new Error('Competitor not found.');
+  if (!c) throw new HttpError(404, 'Competitor not found.');
   const last = c.analyzedAt?.toMillis?.() || 0;
-  if (Date.now() - last < 60_000) throw new Error('This competitor was just analyzed. Try again in a minute.');
+  if (Date.now() - last < 60_000) throw new HttpError(429, 'This competitor was just analyzed. Try again in a minute.');
 
   let page: Awaited<ReturnType<typeof fetchPublicPageText>> | null = null, websiteError: string | undefined;
   if (c.website) {

@@ -57,7 +57,7 @@ export const OUTREACH_SEED: OutreachSeed[] = [
   { id: 'international-van-lines', name: 'International Van Lines', kind: 'van-line', url: 'https://www.ivl.com/', why: 'International and long-distance overflow.' },
 ];
 
-export const isOutreachKind = (v: unknown): v is OutreachKind => typeof v === 'string' && v in OUTREACH_KINDS;
-export const isOutreachStatus = (v: unknown): v is OutreachStatus => typeof v === 'string' && v in OUTREACH_STATUSES;
+export const isOutreachKind = (v: unknown): v is OutreachKind => typeof v === 'string' && Object.hasOwn(OUTREACH_KINDS, v);
+export const isOutreachStatus = (v: unknown): v is OutreachStatus => typeof v === 'string' && Object.hasOwn(OUTREACH_STATUSES, v);
 /** Safe Firestore id from a name. */
 export const outreachId = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);

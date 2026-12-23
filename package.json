@@ -16,7 +16,8 @@
     "test:ses-infrastructure": "node --test tests/ses-infrastructure.test.mjs",
     "test:ses-simulator": "node --import ./tests/register-paths.mjs scripts/run-ses-mailbox-simulator.mjs",
     "test:smoke": "playwright test",
-    "test:security": "node --import ./tests/register-paths.mjs --test tests/ssrf-guard.test.mjs tests/validators.test.mjs"
+    "test:security": "node --import ./tests/register-paths.mjs --test tests/ssrf-guard.test.mjs tests/validators.test.mjs tests/api/routes.test.mjs",
+    "test:api": "node --import ./tests/register-paths.mjs tests/api/run.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1173.0",

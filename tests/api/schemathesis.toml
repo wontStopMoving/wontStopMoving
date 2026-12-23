@@ -1,0 +1,46 @@
+# How Schemathesis tests the public API. See docs/security-testing.md.
+#
+# Nothing is on an accepted list, so every problem fails the run. To accept one,
+# turn off that check for that route here, and say why:
+#
+#   [[operations]]
+#   include-name = "GET /api/distance"
+#   checks.response_schema_conformance.enabled = false  # why it's fine
+
+continue-on-failure = true
+max-redirects = 0
+request-timeout = 20
+
+# Every run starts from nothing, so a seed always gives the same requests.
+[cache]
+enabled = false
+
+[generation]
+database = "none"
+
+[phases.fuzzing]
+error-feedback.enabled = false
+extra-data-sources.responses = false
+
+# Next.js answers TRACE with an error of its own before our code runs.
+[phases.coverage]
+unexpected-methods = ["PUT", "PATCH", "DELETE", "OPTIONS"]
+extra-data-sources.responses = false
+
+# These chain requests by the links between them. Our public routes have none.
+[phases.stateful]
+enabled = false
+
+# "Not found" and "already used" are right answers to a request that fits the description.
+[checks.positive_data_acceptance]
+enabled = false
+
+[checks.negative_data_rejection]
+expected-statuses = [400, 403, 404, 405, 409, 413, 415, 429]
+
+# Next.js answers requests with the wrong method, with a 405 and no list of the right ones.
+[checks.unsupported_method]
+enabled = false
+
+[checks.allow_header_conformance]
+enabled = false
