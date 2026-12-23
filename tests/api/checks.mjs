@@ -43,7 +43,7 @@ export function accessChecks({ report, only }) {
 }
 
 const deep = JSON.parse('['.repeat(500) + ']'.repeat(500));
-const WRONG = [null, true, -1, 0.5, 1e308, '', ' ', 'x'.repeat(20_000), [], {}, { toString: 1 }, [null], [{}], ['a', ['b']], deep, '__proto__', 'constructor', '../../x', 'a/b', '\u0000', '\ud800', '2035-02-31', '-000001-01-01'];
+const WRONG = [null, true, -1, 0.5, 1e308, '', ' ', '\u00a0x ', 'x'.repeat(20_000), [], {}, { toString: 1 }, [null], [{}], ['a', ['b']], deep, '__proto__', 'constructor', '../../x', 'a/b', '\u0000', '\ud800', '2035-02-31', '-000001-01-01'];
 const BROKEN = ['', '{', 'null', '[]', '"text"', '42', '[null]', '{"__proto__":{"role":"admin"}}', '{"action":{}}', '{"id":"__x__"}', JSON.stringify(deep)];
 const WRONG_IDS = ['__x__', '..', 'a/b', '\u0000', '\u{1f69a}', 'constructor', 'x'.repeat(2000)];
 

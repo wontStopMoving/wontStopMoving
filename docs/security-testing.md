@@ -95,7 +95,8 @@ answers. Keep those two to yourself.
 
 1. Repeat it with the command from the report.
 2. Fix the route. If the request was a random one, add it to `requests.mjs`, so
-   `Verify` catches it from now on.
+   `Verify` catches it from now on. If the route is right and its description is
+   not, correct `public-api.yaml` instead.
 3. If someone could abuse it, don't describe it in an issue, commit or pull
    request until the fix is live.
 
