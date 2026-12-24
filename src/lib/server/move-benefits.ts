@@ -75,7 +75,7 @@ export async function createTipCheckout(uid: string, email: string | undefined, 
   if (!job || job.customerId !== uid) throw new HttpError(404, 'Move not found.');
   if (job.status !== 'completed' || !job.reviewed || job.paymentHold) throw new HttpError(409, 'Submit your review after the move is completed before leaving a tip.');
   const providerId = job.payeeProviderId || job.providerIds?.[0];
-  if (!providerId || !(await db.doc(`providers/${providerId}/reviews/${jobId}`).get()).exists) throw new HttpError(409, 'Submit your review first.');
+  if (!providerId) throw new HttpError(409, 'This move has no assigned provider to tip.');
   const provider = (await db.doc(`providers/${providerId}`).get()).data();
   const accountId = job.payoutAccountId || provider?.stripeAccountId;
   requireStripe();

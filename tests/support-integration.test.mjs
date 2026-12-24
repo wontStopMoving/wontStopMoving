@@ -922,13 +922,20 @@ test('customers review completed moves once, and the provider rating updates', a
   assert.equal((await review(customerToken, { jobId: 'review-job', rating: 7 })).status, 400);
   assert.equal((await review(customerToken, { jobId: 'review-open', rating: 5 })).status, 409);
   assert.equal((await review(adminToken, { jobId: 'review-job', rating: 5 })).status, 404); // Not the admin's move.
-  const ok = await review(customerToken, { jobId: 'review-job', rating: 5, comment: 'Careful, fast and friendly crew.' });
-  assert.equal(ok.status, 200);
+  // Only once, even when it is sent twice at the same moment.
+  const body = { jobId: 'review-job', rating: 5, comment: 'Careful, fast and friendly crew.' };
+  const sent = await Promise.all([review(customerToken, body), review(customerToken, body)]);
+  assert.deepEqual(sent.map(response => response.status).sort(), [200, 409]);
+  assert.equal((await review(customerToken, body)).status, 409);
   const provider = (await db.doc('providers/review-prov').get()).data();
   assert.equal(provider.reviewCount, 2);
   assert.equal(provider.rating, 4.5);
-  assert.equal((await db.doc('providers/review-prov/reviews/review-job').get()).data().rating, 5);
-  assert.equal((await review(customerToken, { jobId: 'review-job', rating: 5 })).status, 409); // Only once.
+  const { docs: [saved, ...others] } = await db.collection('providers/review-prov/reviews').get();
+  assert.equal(saved.data().rating, 5);
+  assert.equal(others.length, 0);
+  // Anyone can read a review: nothing in it, its own ID included, names the move or the account.
+  for (const id of ['review-job', uid]) assert.ok(!JSON.stringify([saved.id, saved.data()]).includes(id), `The review shows ${id}`);
+  assert.equal((await db.doc('jobs/review-job').get()).data().reviewId, saved.id);
 });
 
 test('marketplace refund and tipping endpoints require the paying customer and a completed reviewed move', async () => {
@@ -944,7 +951,10 @@ test('marketplace refund and tipping endpoints require the paying customer and a
   const response=await fetch(`${base}/api/reviews`,authorized(customerToken,{jobId:'benefit-locked',rating:1,comment:'Needs improvement'}));
   assert.equal(response.status,200);
   assert.equal((await response.json()).refundStatus,'pending_configuration');
-  assert.equal((await db.doc('providers/review-prov/reviews/benefit-locked').get()).data().incentivized,true);
+  const {reviewId}=(await db.doc('jobs/benefit-locked').get()).data();
+  assert.equal((await db.doc(`providers/review-prov/reviews/${reviewId}`).get()).data().incentivized,true);
+  // The review opens tipping, which stops here only because these tests have no Stripe key.
+  assert.equal((await fetch(`${base}/api/movers/tip`,authorized(customerToken,{jobId:'benefit-locked',amountCents:2000}))).status,503);
 });
 
 test('referral links: each customer gets a code, and a paid referred quote earns one reward', async () => {

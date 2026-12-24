@@ -186,9 +186,9 @@ service cloud.firestore {
       ));
       allow delete: if isAdmin();
 
-      // One review per completed job, written by that job's customer. The
-      // review's ID is the job ID.
-      match /reviews/{jobId} {
+      // One review per completed job, written by that job's customer. Anyone may
+      // read a review, so it doesn't name the job. The job's reviewId points to it.
+      match /reviews/{reviewId} {
         allow read: if true;
         // Reviews, incentives and aggregate ratings are one server transaction.
         allow create: if false;
