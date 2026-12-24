@@ -14,7 +14,6 @@ import {
   useStorage,
 } from "@/firebase";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -237,8 +236,7 @@ function ProviderDashboardContent() {
     setIsUploading(field);
     try {
       const { uploadVerificationDocument } = await import("@/lib/storage-upload");
-      const downloadURL = await uploadVerificationDocument(user.uid, field, file);
-      const storagePath = `verifications/${user.uid}/${field}_${Date.now()}_${file.name}`;
+      const { downloadURL, storagePath } = await uploadVerificationDocument(storage, user.uid, field, file);
 
       const isInsurance = field === "insurance";
       const firestoreField = isInsurance

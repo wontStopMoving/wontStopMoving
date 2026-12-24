@@ -34,7 +34,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { PublicLayout } from "@/components/layout/public-layout";
 
@@ -133,7 +132,7 @@ export default function EmployeeVerificationPage() {
 
     try {
       const { uploadVerificationDocument } = await import("@/lib/storage-upload");
-      const downloadURL = await uploadVerificationDocument(user.uid, field, file);
+      const { downloadURL } = await uploadVerificationDocument(storage, user.uid, field, file);
 
       setUploads((prev) => ({
         ...prev,

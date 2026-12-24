@@ -105,7 +105,8 @@ test('production CSP blocks scripts from an unapproved origin', async ({ page })
   expect(policy).toContain("frame-ancestors 'none'");
   expect(policy).toContain("script-src 'self'");
   expect(policy).not.toContain("'unsafe-eval'");
-  expect(response?.headers()['content-security-policy-report-only']).toContain("connect-src 'self'");
+  const reportOnly = response?.headers()['content-security-policy-report-only'];
+  expect(reportOnly).toMatch(/connect-src 'self'[^;]* https:\/\/www\.google\.com\/recaptcha\/(?: |;|$)/);
 
   await page.route('https://unapproved-script.invalid/**', route => route.abort());
   const blocked = await page.evaluate(() => new Promise<boolean>(resolve => {

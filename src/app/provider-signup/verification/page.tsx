@@ -32,7 +32,6 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { doc, updateDoc, getDoc } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { PublicLayout } from "@/components/layout/public-layout";
 
 type UploadStatus = "idle" | "uploading" | "done" | "error";
@@ -134,8 +133,7 @@ export default function ProviderVerificationPage() {
 
     try {
       const { uploadVerificationDocument } = await import("@/lib/storage-upload");
-      const downloadURL = await uploadVerificationDocument(user.uid, field, file);
-      const storagePath = `verifications/${user.uid}/${field}_${Date.now()}_${file.name}`;
+      const { downloadURL, storagePath } = await uploadVerificationDocument(storage, user.uid, field, file);
 
       const providerRef = doc(firestore, "providers", user.uid);
       const data = {
