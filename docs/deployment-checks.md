@@ -23,29 +23,34 @@ are warnings for now; tighten them to errors as the code is cleaned up.
 ## Publishing changes
 
 Firebase App Hosting deploys `main` from the organization repository,
-`wontStopMoving/wontStopMoving`. `main` requires the GitHub Actions `Verify`
-check. Branches do not have to be up to date with `main` before merging, so
-several open pull requests can merge without blocking each other. Two that pass
-alone could still break something together, so `Verify` also runs on `main` every
-night: GitHub doesn't start it when `Auto ship` merges. The protection applies to
-administrators, blocks force pushes and deletion, and requires a pull request.
+`wontStopMoving/wontStopMoving`. `main` requires three GitHub Actions checks:
+`Verify`, `Secret scan (gitleaks)` and `Code scan (Semgrep CE)`. Branches do not
+have to be up to date with `main` before merging, so several open pull requests
+can merge without blocking each other. Two that pass alone could still break
+something together, so `Verify` also runs on `main` every night: GitHub doesn't
+start it when `Auto ship` merges. The protection applies to administrators,
+blocks force pushes and deletion, and requires a pull request.
 No second-person review is required.
 
 Pushing a branch to the organization repository ships it automatically (the
 `Auto ship` workflow):
 
 1. Push any branch other than `main`.
-2. `Auto ship` opens a pull request into `main`, starts `Verify`, and turns on
+2. `Auto ship` opens a pull request into `main`, starts its checks, and turns on
    auto-merge. Later pushes to the same branch update that pull request.
-3. When `Verify` passes, GitHub merges the pull request and App Hosting deploys.
+3. When the three pass, GitHub merges the pull request and App Hosting deploys.
    A failing check never merges. The branch stays until someone deletes it.
+
+If a pull request keeps waiting for a check that never started, approve the held
+run on its page, or push another commit to the branch. A run started by hand
+doesn't count for the merge.
 
 To push without shipping, name the branch `wip/...` or `draft/...`, or put
 `[no-ship]` in the commit message. To stop an open pull request, turn off its
 auto-merge. Work on the `JonDevOps/wontStopMoving` fork does not deploy until a
 pull request brings it into the organization repository.
 
-Changing or renaming the `Verify` job requires updating the required-check
+Changing or renaming one of the three jobs requires updating the required-check
 setting in the organization repository. Do not bypass a failing check to deploy.
 
 ## Local verification

@@ -1,8 +1,8 @@
 name: Auto ship
 
 # On the organization repository, a push to a branch other than main opens a pull request into main and
-# turns on auto-merge: GitHub merges it once the required "Verify" check
-# passes, and merging to main deploys the site. Failing checks never merge.
+# turns on auto-merge: GitHub merges it once the required checks pass
+# (docs/deployment-checks.md), and merging to main deploys the site. Failing checks never merge.
 #
 # Skip it: name the branch wip/... (or draft/...), or put [no-ship] in the
 # commit message. Turn auto-merge off on a PR to stop it.
@@ -44,25 +44,28 @@ jobs:
           existing=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$existing" ]; then
             title=$(printf '%s\n' "$MESSAGE" | head -n1 | cut -c1-120)
-            body=$(printf 'Opened automatically when `%s` was pushed. It merges by itself once the Verify check passes; merging deploys the site.\n\nTo stop it: turn off auto-merge on this PR, or push to a `wip/` branch next time.\n\n---\n%s' "$BRANCH" "$MESSAGE")
+            body=$(printf 'Opened automatically when `%s` was pushed. It merges by itself once the required checks pass; merging deploys the site.\n\nTo stop it: turn off auto-merge on this PR, or push to a `wip/` branch next time.\n\n---\n%s' "$BRANCH" "$MESSAGE")
             url=$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$title" --body "$body")
             echo "Opened $url"
             existing=${url##*/}
-            # GitHub holds the CI run for a PR the Actions bot opened until someone
-            # approves it ("action_required"). Approve it so Verify runs on the PR.
-            approved=""
-            for _ in $(seq 1 12); do
+            # GitHub holds the checks of a PR the Actions bot opened until someone
+            # approves them ("action_required"), and not all at the same moment.
+            # Approve them until two looks in a row find none left.
+            approved=0 quiet=0
+            for _ in $(seq 1 14); do
               sleep 5
               runs=$(gh api "repos/$REPO/actions/runs?head_sha=$GITHUB_SHA&event=pull_request" \
                 --jq '.workflow_runs[] | select(.conclusion == "action_required" or .status == "waiting") | .id')
+              if [ -n "$runs" ]; then quiet=0; elif [ "$approved" -gt 0 ]; then quiet=$((quiet + 1)); fi
+              if [ "$quiet" -ge 2 ]; then break; fi
               for id in $runs; do
-                gh api -X POST "repos/$REPO/actions/runs/$id/approve" >/dev/null && approved=1 && echo "Approved CI run $id"
+                gh api -X POST "repos/$REPO/actions/runs/$id/approve" >/dev/null && approved=$((approved + 1)) && echo "Approved run $id"
               done
-              [ -n "$approved" ] && break
             done
-            if [ -z "$approved" ]; then
-              echo "::warning::No held CI run found to approve; starting CI by hand."
+            if [ "$approved" -eq 0 ]; then
+              echo "::warning::No held checks found to approve; starting them by hand. Those runs don't count for the merge: if PR #$existing keeps waiting, approve its checks on its page or push again."
               gh workflow run ci.yml --repo "$REPO" --ref "$BRANCH"
+              gh workflow run security.yml --repo "$REPO" --ref "$BRANCH"
             fi
           else
             echo "PR #$existing already open; this push updates it and CI runs on it as usual."
