@@ -8,6 +8,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, setDoc } from 'firebase/firestore';
 import { deleteObject, getBytes, listAll, ref, uploadBytes } from 'firebase/storage';
 import { documentType } from '../src/lib/document-link.ts';
+import { uploadVerificationDocument } from '../src/lib/storage-upload.ts';
 
 const emulator = (name, fallback) => { const [host, port] = (process.env[name] || fallback).split(':'); return { host, port: Number(port) }; };
 let env;
@@ -60,6 +61,16 @@ for (const folder of DOCUMENT_FOLDERS) {
     }
   });
 }
+
+test('verification link and saved path identify the same stored file after filename cleanup', async () => {
+  // The rules test environment returns a compat wrapper. Use the same modular SDK as the site.
+  const storage = ref(as('owner')).storage;
+  const file = new File([bytes(8)], 'policy (new).pdf', { type: 'application/pdf' });
+  const { downloadURL, storagePath } = await uploadVerificationDocument(storage, 'owner', 'insurance', file);
+  assert.match(storagePath, /^verifications\/owner\/insurance_\d+_policy__new_\.pdf$/);
+  assert.equal(decodeURIComponent(new URL(downloadURL).pathname.split('/o/')[1]), storagePath);
+  assert.deepEqual(new Uint8Array(await getBytes(ref(storage, storagePath))), bytes(8));
+});
 
 test('the upload pages accept exactly what the rules accept, and recognize iPhone photos without a type', () => {
   for (const type of ACCEPTED) assert.equal(documentType({ name: 'id', type, size: 8 }), type);
