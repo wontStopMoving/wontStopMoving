@@ -30,6 +30,9 @@ separate codes for each reservation.
 - An assigned provider's correct code completes only that job. The mover gets
   85%, W3Develops retains 15%. A durable money-request ledger freezes the amount
   and destination and uses one Stripe idempotency key per payout/refund/tip.
+- Providers can use a code from the move date on, by Hawaii's date, so never on
+  the evening before. If a move was done early, staff correct its date under
+  Edit details and the code works. Admins can enter a code at any time.
 - New marketplace jobs offer a $5 refund for any honest review after code
   redemption. It returns to the original payment method and uses the platform's
   share; the provider allocation is unchanged. Reviews disclose the incentive.

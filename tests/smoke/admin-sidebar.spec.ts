@@ -4,6 +4,7 @@ import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { firebaseConfig } from '../../src/firebase/config';
+import { formatMoveDate } from '../../src/lib/move-details';
 
 async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer' | 'provider', seed?: (db: Firestore, uid: string) => Promise<unknown>) {
   const projectId = 'demo-wsm';
@@ -215,6 +216,27 @@ test('a mover sees whether their insurance certificate has been checked', async 
   await expect(page.getByText('Certificate: Received, waiting for our team to check it')).toBeVisible();
   await page.goto('/dashboard/provider');
   await expect(page.locator('#insurance-section').getByText('Received, waiting for our team to check it')).toBeVisible();
+});
+
+test('a mover can use the payment code from the move date on, also on a page left open until then', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const jobId = `fixture-date-${randomUUID()}`, moveDate = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  await signInPortal(page, 'provider', (db, uid) => db.doc(`jobs/${jobId}`).set({
+    customerId: 'fixture-customer', providerIds: [uid], status: 'confirmed', paymentStatus: 'paid', moveDate, pickupAddress: 'Synthetic pickup', dropoffAddress: 'Synthetic dropoff',
+  }));
+  await page.route('**/api/jobs/complete', route => route.fulfill({ json: { success: true, payoutStatus: 'paid', transferId: 'tr_fixture' } }));
+  await page.goto(`/dashboard/provider/jobs/${jobId}`);
+  const notice = page.getByText(`from the move date on: ${formatMoveDate(moveDate)}`), code = page.getByPlaceholder('000000');
+  const complete = page.getByRole('button', { name: 'Complete', exact: true });
+  await expect(notice).toBeVisible();
+  await code.fill('123456');
+  await expect(complete).toBeDisabled();
+
+  await page.clock.setFixedTime(`${moveDate}T18:00:00Z`);
+  await code.fill('123457');
+  await expect(notice).toHaveCount(0);
+  await complete.click();
+  await expect(page.getByText(/^Job Completed!/).first()).toBeVisible();
 });
 
 test('employees retain access to staff lookup through either URL', async ({ page }) => {

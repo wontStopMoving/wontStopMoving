@@ -1,5 +1,5 @@
 "use client";
-import { moveDay } from "@/lib/move-details";
+import { formatMoveDate, moveDay, moveDayBegun } from "@/lib/move-details";
 
 import { ProviderLayout } from "@/components/layout/provider-layout";
 import { JobTeamPanel } from "@/components/jobs/job-team-panel";
@@ -109,6 +109,10 @@ export default function ProviderJobDetailsPage() {
     );
   }
 
+  // The server refuses a mover's code before the move date, but not an admin's, who can open this page too.
+  // The code field stays usable: typing checks the date again, so a page left open overnight still works.
+  const tooEarly = !!user && !!job.providerIds?.includes(user.uid) && !moveDayBegun(job.moveDate);
+
   return (
     <ProviderLayout>
       <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
@@ -182,7 +186,9 @@ export default function ProviderJobDetailsPage() {
                     <Key className="w-5 h-5" /> Complete Job & Get Paid
                   </CardTitle>
                   <p className="text-xs font-medium text-slate-600 mt-1">
-                    Ask the customer for their 6-digit Payment Release Code to complete this job and transfer your 85% payout.
+                    {tooEarly
+                      ? `You can complete this job from the move date on: ${formatMoveDate(job.moveDate)}. Ask the customer for their 6-digit Payment Release Code once the work is finished.`
+                      : "Ask the customer for their 6-digit Payment Release Code to complete this job and transfer your 85% payout."}
                   </p>
                 </CardHeader>
                 <CardContent>
@@ -196,7 +202,7 @@ export default function ProviderJobDetailsPage() {
                       onChange={(e) => setReleaseCode(e.target.value)}
                     />
                     <Button 
-                      disabled={submittingCode}
+                      disabled={submittingCode || tooEarly}
                       onClick={handleCompleteJob}
                       className="h-14 px-8 bg-accent hover:bg-accent/90 text-white font-black uppercase tracking-widest"
                     >

@@ -15,6 +15,7 @@ import { confirmTipCheckout } from './move-benefits';
 import { moneyOperation } from './money-operation';
 import { sendGuestPasswordEmail } from './guest-account';
 import { payExtraCharges } from './extra-hours';
+import { formatMoveDate, moveDayBegun } from '@/lib/move-details';
 
 /**
  * Server-side job lifecycle. Jobs are created, confirmed and completed only
@@ -240,6 +241,7 @@ async function requestReview(jobId: string) {
  * Completes a job when the assigned provider (or an admin) enters the
  * customer's release code, then pays the provider 85% of what the customer
  * actually paid, to the Stripe account stored on the provider's own record.
+ * Providers can do this from the move date on, admins at any time.
  */
 export async function completeJobWithCode(params: {
   jobId: string;
@@ -261,6 +263,10 @@ export async function completeJobWithCode(params: {
     if (data.paymentStatus !== "paid" || data.paymentHold) throw new HttpError(409, "This job isn't available for release. Contact support.");
     if (data.status === "completed" || data.status === "cancelled") {
       throw new HttpError(409, `This job is already ${data.status}.`);
+    }
+    // Before the code itself, so an early try uses up no attempt and doesn't say whether the code is right.
+    if (!isAdmin && !moveDayBegun(data.moveDate)) {
+      throw new HttpError(409, `The payment code works from the move date on: ${formatMoveDate(data.moveDate)}. If the move was done earlier, contact support to correct the date.`);
     }
     const s = secret.data()!;
     const attempts = Number(s.failedAttempts || 0);
