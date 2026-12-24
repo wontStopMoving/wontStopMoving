@@ -105,6 +105,7 @@ export const ROUTES = {
   '/api/admin/dispatch': { GET: admin, POST: admin },
   '/api/admin/insights': { GET: admin, POST: admin },
   '/api/admin/jobs/[id]/refund': { POST: admin },
+  '/api/admin/jobs/[id]/release': { POST: admin },
   '/api/admin/leads': { GET: staff, POST: staff },
   '/api/admin/legends': { GET: admin, POST: admin },
   '/api/admin/lookup': { GET: staff, POST: admin },

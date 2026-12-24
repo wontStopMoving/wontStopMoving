@@ -33,6 +33,9 @@ separate codes for each reservation.
 - Providers can use a code from the move date on, by Hawaii's date, so never on
   the evening before. If a move was done early, staff correct its date under
   Edit details and the code works. Admins can enter a code at any time.
+- Without a code, for example after five wrong ones, an admin pays the mover with
+  Force Release on the admin job page. It asks first, because the payout is sent
+  at once and can't be undone. If several movers are assigned, the first is paid.
 - New marketplace jobs offer a $5 refund for any honest review after code
   redemption. It returns to the original payment method and uses the platform's
   share; the provider allocation is unchanged. Reviews disclose the incentive.
