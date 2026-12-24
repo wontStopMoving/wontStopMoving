@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { cleanMoveDetails, MOVE_SIZES } from '../src/lib/move-details.ts';
+import { cleanMoveDetails, moveDayBegun, MOVE_SIZES } from '../src/lib/move-details.ts';
 import { cleanProfileInput } from '../src/lib/mover-profile.ts';
 import { cleanLocation } from '../src/lib/job-activity.ts';
 import { cleanLeadSource } from '../src/lib/attribution.ts';
@@ -44,6 +44,26 @@ test('move details: any body is rejected or cleaned to valid, bounded fields', (
 test('move details: reserved hours below half an hour are rejected, not stored as zero', () => {
   for (const hours of [0.1, 0.2, '0.24']) assert.equal(cleanMoveDetails({ hoursReserved: hours }).ok, false, String(hours));
   assert.deepEqual(cleanMoveDetails({ hoursReserved: 0.25 }), { ok: true, data: { hoursReserved: 0.5 } });
+});
+
+test('move day: never begun on the evening before, always by the morning, in every US and Canadian time zone', () => {
+  const zones = ['America/St_Johns', 'America/Halifax', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'];
+  const local = (zone, ms) => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(ms);
+    const { year, month, day, hour } = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    return { date: `${year}-${month}-${day}`, hour: Number(hour) };
+  };
+  const seen = { before: 0, morning: 0 };
+  fc.assert(fc.property(fc.integer({ min: Date.UTC(2026, 0, 1), max: Date.UTC(2036, 0, 1) }), fc.constantFrom(...zones), fc.integer({ min: -2, max: 2 }), (now, zone, days) => {
+    const here = local(zone, now), move = local(zone, now + days * 86400000).date;
+    if (move > here.date) { seen.before++; return !moveDayBegun(move, now); }
+    if (move < here.date || here.hour >= 8) { seen.morning++; return moveDayBegun(move, now); }
+    return true; // In the small hours of the move day either answer is fine.
+  }), { ...RUNS, numRuns: 20000 });
+  assert.ok(seen.before > 5000 && seen.morning > 5000);
+  assert.equal(moveDayBegun('2026-12-24', Date.parse('2026-12-23T20:00:00-08:00')), false); // 8 p.m. in California is already the 24th in UTC.
+  assert.equal(moveDayBegun('2026-12-24', Date.parse('2026-12-24T06:00:00-05:00')), true);
+  for (const none of [undefined, null, '', 'TBD', 20261224]) assert.equal(moveDayBegun(none), true);
 });
 
 test('provider profile: only digits, bounded text, real dates and sane amounts', () => {

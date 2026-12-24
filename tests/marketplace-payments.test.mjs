@@ -8,6 +8,7 @@ import * as rewardsShared from '../src/lib/rewards.ts';
 import * as discountRules from '../src/lib/discount-verification.ts';
 import * as contact from '../src/lib/business-contact.ts';
 import * as consentShared from '../src/lib/sms-consent.ts';
+import * as moveDetails from '../src/lib/move-details.ts';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -36,7 +37,7 @@ function load(file, mocks) {
   const source = readFileSync(file instanceof URL ? file : new URL(`../src/lib/server/${file}.ts`, import.meta.url), 'utf8');
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const loaded = { exports: {} };
-  runInThisContext(`(function(require,module,exports){${output}\n})`)(id => id in mocks ? mocks[id] : id==='./rewards' ? rewardService() : ['../rewards','@/lib/rewards'].includes(id) ? rewardsShared : ['../business-contact','@/lib/business-contact'].includes(id) ? contact : id==='../sms-consent' ? consentShared : id==='./sms-consent' ? load('sms-consent',{'./firebase-admin':{adminDb:()=>db},'./auth':authMock}) : id.startsWith('.') || id.startsWith('@/') ? (() => { throw new Error(`Unmocked dependency ${id}`); })() : require(id), loaded, loaded.exports);
+  runInThisContext(`(function(require,module,exports){${output}\n})`)(id => id in mocks ? mocks[id] : id==='./rewards' ? rewardService() : ['../rewards','@/lib/rewards'].includes(id) ? rewardsShared : ['../business-contact','@/lib/business-contact'].includes(id) ? contact : id==='../sms-consent' ? consentShared : id==='@/lib/move-details' ? moveDetails : id==='./sms-consent' ? load('sms-consent',{'./firebase-admin':{adminDb:()=>db},'./auth':authMock}) : id.startsWith('.') || id.startsWith('@/') ? (() => { throw new Error(`Unmocked dependency ${id}`); })() : require(id), loaded, loaded.exports);
   return loaded.exports;
 }
 const authMock = { HttpError, isId: value => typeof value === 'string' && /^[\w-]+$/.test(value), stripeConfigured: () => true, requireStripe: () => {} };
@@ -213,6 +214,31 @@ test('only the assigned crew can redeem its code; each allocation pays independe
   assert.equal(stripe.transfersMade.size,2);
   assert.ok([...stripe.transfersMade.values()].every(item => !('transfer_group' in item.params)));
   assert.equal([...stripe.transfersMade.values()].reduce((sum,item)=>sum+item.params.amount,0),18700);
+});
+
+test('a payment code works from the move date on; before it, only an admin can complete the job', async () => {
+  const stripe=fakeStripe(), uid='money-date-crew';
+  const lifecycle=load('jobs', { './firebase-admin':{adminDb:()=>db}, './auth':authMock, './notifications':{enqueueEmail:async()=>{},notifyPaidJob:async()=>{}}, './shop':{}, './routing':{}, './referrals':{}, './rewards':{...rewardService(),grantMoveCredit:async()=>{}}, '@/lib/stripe':{stripe}, './mover-orders':{}, './move-benefits':{}, './money-operation':{moneyOperation}, './guest-account':{sendGuestPasswordEmail:async()=>{}}, './extra-hours':{payExtraCharges:async()=>true} });
+  const hawaii=days=>new Date(Date.now()+days*86400000-10*3600000).toISOString().slice(0,10);
+  await db.doc(`providers/${uid}`).set({stripeAccountId:`acct_${uid}`,stripeOnboardingComplete:true});
+  for (const [id,moveDate] of [['today',hawaii(0)],['later',hawaii(5)],['admin',hawaii(5)]]) {
+    await db.doc(`jobs/money-date-${id}`).set({customerId:'money-customer',providerIds:[uid],status:'confirmed',paymentStatus:'paid',paymentIntentId:`pi_date_${id}`,amountPaid:100,providerPayoutCents:providerShareCents(10000),reviewRefundEligible:true,moveDate});
+    await db.doc(`jobSecrets/money-date-${id}`).set({customerId:'money-customer',releaseCode:'123456',failedAttempts:0});
+  }
+  const complete=(id,code='123456',who={uid,isAdmin:false})=>lifecycle.completeJobWithCode({jobId:`money-date-${id}`,code,...who});
+  // The right and a wrong code get the same answer, and neither counts as a failed attempt.
+  const answers=await Promise.all(['123456','654321'].map(code=>complete('later',code).then(()=>assert.fail('Paid before the move date.'),error=>error)));
+  assert.deepEqual(answers.map(error=>error.status),[409,409]);
+  assert.equal(answers[0].message,answers[1].message);
+  assert.ok(answers[0].message.includes(moveDetails.formatMoveDate(hawaii(5))));
+  assert.equal((await db.doc('jobSecrets/money-date-later').get()).data().failedAttempts,0);
+  const waiting=(await db.doc('jobs/money-date-later').get()).data();
+  assert.equal(waiting.status,'confirmed'); assert.equal(waiting.payoutStatus,undefined); assert.equal(stripe.transfersMade.size,0);
+  // Once staff correct the date of a move that was done early, the same code works.
+  await db.doc('jobs/money-date-later').update({moveDate:hawaii(0)});
+  for (const paid of [await complete('today'),await complete('later'),await complete('admin','123456',{uid:'money-admin',isAdmin:true})]) assert.equal(paid.payoutStatus,'paid');
+  assert.equal((await db.doc('jobs/money-date-admin').get()).data().payeeProviderId,uid);
+  assert.equal(stripe.transfersMade.size,3);
 });
 
 test('customer can release their own paid move from the app, once, on or after the move date', async () => {

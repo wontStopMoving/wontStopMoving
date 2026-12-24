@@ -81,3 +81,13 @@ export function moveDay(value: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12) : new Date(value);
 }
+
+/**
+ * Whether the day of a move has begun. The customer's time zone isn't stored, so this goes by the
+ * date in Hawaii (UTC-10 all year), the last state where it changes: never true on the evening
+ * before, wherever the move is. A move without a date counts as begun.
+ */
+export function moveDayBegun(moveDate: unknown, nowMs = Date.now()): boolean {
+  if (typeof moveDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(moveDate)) return true;
+  return moveDate <= new Date(nowMs - 10 * 3600000).toISOString().slice(0, 10);
+}
