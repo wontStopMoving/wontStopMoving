@@ -57,8 +57,8 @@ export default function Home() {
           
           <div className="container relative mx-auto px-4 z-10">
             <div className="max-w-6xl">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-headline font-black text-white leading-tight mb-4 break-words">
-                FIND YOUR <span className="text-accent inline-block animate-float">MOVING CREW</span>
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-headline font-bold xl:font-black text-white leading-tight mb-4 break-words">
+                FIND YOUR <span className="text-accent block sm:inline-block animate-float">MOVING CREW</span>
               </h1>
               <p className="text-lg text-white/80 mb-6 max-w-3xl leading-relaxed">
                 Compare local providers. Choose your crew, customize your services and book with Wont Stop Moving.
