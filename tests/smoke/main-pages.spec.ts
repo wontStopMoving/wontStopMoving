@@ -73,3 +73,28 @@ test('contact and terms pages render', async ({ page }) => {
   await page.goto('/terms');
   await expect(page.getByText(/Effective November \d+, 2026/)).toBeVisible();
 });
+
+test('headline font loading keeps the mover form and city booking links in place @mobile', async ({ page }) => {
+  for (const [path, selector] of [
+    ['/', 'main form'],
+    ['/locations/california/san-francisco', 'main a[href="/book"]'],
+  ]) {
+    await page.goto(path);
+    const target = page.locator(selector).first();
+    await expect(target).toBeVisible();
+    if (path !== '/') await expect(page.getByRole('link', { name: 'Request Quote' })).toHaveAttribute('href', '/quote');
+
+    // Compare the same layout with and without the headline font, regardless of network timing.
+    const shift = await target.evaluate(async element => {
+      await document.fonts.ready;
+      const heading = document.querySelector('main h1') as HTMLElement;
+      const top = element.getBoundingClientRect().top;
+      const original = heading.style.fontFamily;
+      heading.style.fontFamily = getComputedStyle(heading).fontFamily.split(',').slice(1).join(',');
+      const fallbackTop = element.getBoundingClientRect().top;
+      heading.style.fontFamily = original;
+      return Math.abs(top - fallbackTop);
+    });
+    expect(shift, path).toBeLessThanOrEqual(1);
+  }
+});
