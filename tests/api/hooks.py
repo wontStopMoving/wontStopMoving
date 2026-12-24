@@ -12,6 +12,19 @@ visitors = itertools.count(1 << 31)  # Lower numbers belong to checks.mjs
 senders = set()
 
 
+def has_outer_spaces(value):
+    if isinstance(value, str):
+        return value.strip().strip("\ufeff") != value  # JavaScript's trim() removes \ufeff too
+    parts = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
+    return any(map(has_outer_spaces, parts))
+
+
+@schemathesis.hook
+def filter_body(context, body):
+    # The forms remove spaces at both ends before they check a text. One that looks too long can be fine then.
+    return not has_outer_spaces(body)
+
+
 @schemathesis.hook
 def before_call(context, case, kwargs):
     if urlsplit(case.operation.base_url).hostname != "127.0.0.1":

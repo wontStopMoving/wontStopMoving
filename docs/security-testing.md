@@ -6,11 +6,11 @@ of it, on your computer or GitHub's, with made-up records.
 
 | Check | When it runs | What makes it fail |
 |---|---|---|
-| Who may call the API, and odd requests (`npm run test:api`) | Every pull request and `main`, in `Verify` | Any problem |
-| Firestore and Storage rules, payments, texts (`npm run test:support`) | Every pull request and `main`, in `Verify` | Any problem |
-| Blocked addresses, input checks, the list of routes (`npm run test:security`) | Every pull request and `main`, in `Verify` | Any problem |
+| Who may call the API, and odd requests (`npm run test:api`) | Every pull request, and every night on `main`, in `Verify` | Any problem |
+| Firestore and Storage rules, payments, texts (`npm run test:support`) | Every pull request, and every night on `main`, in `Verify` | Any problem |
+| Blocked addresses, input checks, the list of routes (`npm run test:security`) | Every pull request, and every night on `main`, in `Verify` | Any problem |
 | Random requests to the public API (`npm run test:api -- --fuzz`) | `API fuzz tests`: pull requests that change server code, Mondays, or by hand | Any problem |
-| Secrets, risky code, known holes in packages | `Security`: every pull request and `main`, Mondays, or by hand | A secret, a Semgrep error, a high or critical hole |
+| Secrets, risky code, known holes in packages | `Security`: every pull request, Mondays, or by hand | A secret, a Semgrep error, a high or critical hole |
 | Headers, cookies and error pages | `ZAP baseline`: pull requests that change them, Mondays, or by hand | A rule marked `FAIL` in `.zap/rules.tsv` |
 
 Only `Verify` blocks a merge. A red mark on one of the others doesn't, so look
@@ -95,7 +95,8 @@ answers. Keep those two to yourself.
 
 1. Repeat it with the command from the report.
 2. Fix the route. If the request was a random one, add it to `requests.mjs`, so
-   `Verify` catches it from now on.
+   `Verify` catches it from now on. If the route is right and its description is
+   not, correct `public-api.yaml` instead.
 3. If someone could abuse it, don't describe it in an issue, commit or pull
    request until the fix is live.
 

@@ -1,7 +1,7 @@
 # Deployment checks
 
-The `CI` workflow runs the `Verify` check on pull requests, pushes to `main`,
-and manual runs. It installs dependencies from the lockfile,
+The `CI` workflow runs the `Verify` check on pull requests, every night on
+`main`, and by hand. It installs dependencies from the lockfile,
 checks TypeScript, builds Next.js, then runs the Firestore rules and API tests
 against local Auth, Firestore and Storage emulators using the `demo-wsm` project.
 [Security testing](security-testing.md) explains the API tests and the scans that
@@ -25,8 +25,9 @@ are warnings for now; tighten them to errors as the code is cleaned up.
 Firebase App Hosting deploys `main` from the organization repository,
 `wontStopMoving/wontStopMoving`. `main` requires the GitHub Actions `Verify`
 check. Branches do not have to be up to date with `main` before merging, so
-several open pull requests can merge without blocking each other; `Verify`
-runs again on `main` after each merge. The protection applies to
+several open pull requests can merge without blocking each other. Two that pass
+alone could still break something together, so `Verify` also runs on `main` every
+night: GitHub doesn't start it when `Auto ship` merges. The protection applies to
 administrators, blocks force pushes and deletion, and requires a pull request.
 No second-person review is required.
 
@@ -36,8 +37,8 @@ Pushing a branch to the organization repository ships it automatically (the
 1. Push any branch other than `main`.
 2. `Auto ship` opens a pull request into `main`, starts `Verify`, and turns on
    auto-merge. Later pushes to the same branch update that pull request.
-3. When `Verify` passes, GitHub merges the pull request, deletes the branch,
-   and App Hosting deploys. A failing check never merges.
+3. When `Verify` passes, GitHub merges the pull request and App Hosting deploys.
+   A failing check never merges. The branch stays until someone deletes it.
 
 To push without shipping, name the branch `wip/...` or `draft/...`, or put
 `[no-ship]` in the commit message. To stop an open pull request, turn off its
