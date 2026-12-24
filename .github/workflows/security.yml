@@ -5,7 +5,8 @@ name: Security
 # production or uses deployment credentials: the jobs read the source only.
 #
 # - Secrets: gitleaks over the full git history (redacted output). Reviewed
-#   false positives are listed by fingerprint in .gitleaksignore.
+#   false positives are listed by fingerprint in .gitleaksignore. On a pull
+#   request it reads what would be merged, elsewhere every branch.
 # - Code: Semgrep CE community rules for JavaScript, TypeScript, React and
 #   Node. Findings are uploaded as a SARIF artifact; ERROR-severity findings
 #   fail the job.
@@ -13,6 +14,9 @@ name: Security
 #
 # The seeded property tests (npm run test:security) run in the CI workflow's
 # Verify job, so they are not repeated here.
+#
+# main requires the secret and code scans, by the names of their jobs
+# (docs/deployment-checks.md).
 on:
   pull_request:
   push:
@@ -52,7 +56,12 @@ jobs:
           rm gitleaks.tar.gz
 
       - name: Scan git history for secrets
-        run: ./gitleaks git . --redact --no-banner --report-format sarif --report-path gitleaks.sarif --exit-code 1
+        env:
+          # Something on another branch must not block this pull request.
+          COMMITS: ${{ github.event_name == 'pull_request' && 'HEAD' || '--all' }}
+        run: |
+          ./gitleaks git . --log-opts="--full-history --diff-filter=tuxdb $COMMITS" \
+            --redact --no-banner --report-format sarif --report-path gitleaks.sarif --exit-code 1
 
       - name: Upload redacted report
         if: always()

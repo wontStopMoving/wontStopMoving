@@ -13,8 +13,12 @@ of it, on your computer or GitHub's, with made-up records.
 | Secrets, risky code, known holes in packages | `Security`: every pull request, Mondays, or by hand | A secret, a Semgrep error, a high or critical hole |
 | Headers, cookies and error pages | `ZAP baseline`: pull requests that change them, Mondays, or by hand | A rule marked `FAIL` in `.zap/rules.tsv` |
 
-Only `Verify` blocks a merge. A red mark on one of the others doesn't, so look
-at it before you move on.
+`Verify` and the secret and code scans of `Security` block a merge. The rest
+doesn't, so look at a red mark there before you move on. The package check is
+left out because a hole published today would stop every change, also the urgent
+ones. The code scan gets its newest rules on every run, so it can also stop a
+change that isn't the cause. [When a scan stops a merge](#when-a-scan-stops-a-merge)
+says what to do.
 
 ## What the API tests do
 
@@ -100,10 +104,25 @@ answers. Keep those two to yourself.
 3. If someone could abuse it, don't describe it in an issue, commit or pull
    request until the fix is live.
 
-Nothing is on an accepted list, so every problem fails the run. To accept a
-finding of the random tests, turn off that check for that route in
+None of these findings is on an accepted list, so every problem fails the run.
+To accept a finding of the random tests, turn off that check for that route in
 `tests/api/schemathesis.toml` and say why. The other tests can't be told to
 accept something: fix the route, or its entry if the new behavior is right.
+
+## When a scan stops a merge
+
+**Secret scan.** It reads the commits of the pull request and of `main`, also
+older versions of a file, so taking the text out again is not enough. To see what
+it found, check out the branch and run `gitleaks git --redact -v --log-opts=HEAD`.
+
+- If it is a real password or key, replace it where it was issued, right away.
+  Everything pushed here is public.
+- Then, or if it only looks like one, add its `Fingerprint` to `.gitleaksignore`
+  with a comment that says why.
+
+**Code scan.** The log of the failed run shows the rule and the line. Fix the
+code. If the rule is wrong there, add `// nosemgrep: <rule>` to the end of that
+line, and say why in the pull request.
 
 ## When you add a route
 

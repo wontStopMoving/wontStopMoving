@@ -1,8 +1,8 @@
 name: Auto ship
 
 # On the organization repository, a push to a branch other than main opens a pull request into main and
-# turns on auto-merge: GitHub merges it once the required "Verify" check
-# passes, and merging to main deploys the site. Failing checks never merge.
+# turns on auto-merge: GitHub merges it once the required checks pass
+# (docs/deployment-checks.md), and merging to main deploys the site. Failing checks never merge.
 #
 # Skip it: name the branch wip/... (or draft/...), or put [no-ship] in the
 # commit message. Turn auto-merge off on a PR to stop it.
@@ -44,7 +44,7 @@ jobs:
           existing=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$existing" ]; then
             title=$(printf '%s\n' "$MESSAGE" | head -n1 | cut -c1-120)
-            body=$(printf 'Opened automatically when `%s` was pushed. It merges by itself once the Verify check passes; merging deploys the site.\n\nTo stop it: turn off auto-merge on this PR, or push to a `wip/` branch next time.\n\n---\n%s' "$BRANCH" "$MESSAGE")
+            body=$(printf 'Opened automatically when `%s` was pushed. It merges by itself once the required checks pass; merging deploys the site.\n\nTo stop it: turn off auto-merge on this PR, or push to a `wip/` branch next time.\n\n---\n%s' "$BRANCH" "$MESSAGE")
             url=$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$title" --body "$body")
             echo "Opened $url"
             existing=${url##*/}
