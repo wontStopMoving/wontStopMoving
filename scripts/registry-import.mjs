@@ -5,6 +5,7 @@
  * registry, instead of paging the open-data API one state at a time (which
  * hits rate limits). Runs in GitHub Actions (.github/workflows/registry-import.yml).
  *
+ *   node scripts/registry-import.mjs iowa --filings <csv>   → join local formations to the latest Iowa census
  *   node scripts/registry-import.mjs check                 → is an import due? (daily for the first 3, then weekly)
  *   node scripts/registry-import.mjs run --census c.csv --authority a.csv [--dictionary d.pdf] [--source-updated <unix>]
  *
@@ -27,6 +28,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { CATEGORY_KEYS, categoriesOf, columnChanges, hasCategory, importDue, isPartnerCandidate, keepCarrier, newPartnerCarriers, partnerScore, preferAuthority, REQUIRED_COLUMNS, toCarrierTuple } from '../src/lib/carriers.ts';
 import { isProvince, REGISTRY_AREAS } from '../src/lib/registry.ts';
+import { filingDate, legalNameKey } from '../src/lib/state-filings.ts';
 
 const args = process.argv.slice(2);
 const mode = args[0];
@@ -194,6 +196,42 @@ async function run() {
   console.log(JSON.stringify({ ...manifest, counts: undefined }, null, 1));
 }
 
-if (mode === 'check') await check();
+// Only retain dates for unambiguous domestic matches. The state file also
+// contains addresses and agent details, which must never reach the index.
+async function iowa() {
+  const census = await readObject('import/movers/IA.json.gz');
+  if (!census) throw new Error('Import the census before the Iowa filings.');
+  const movers = JSON.parse(gunzipSync(census).toString('utf8'));
+  const byName = new Map();
+  for (const mover of movers) {
+    const key = legalNameKey(mover.legal_name || '');
+    const dot = String(Number(mover.dot_number));
+    if (key.length < 3 || !/^[1-9]\d{0,8}$/.test(dot) || mover.phy_state !== 'IA') continue;
+    if (byName.has(key) && byName.get(key) !== dot) byName.set(key, null);
+    else byName.set(key, dot);
+  }
+  const dates = {}, seen = new Set();
+  for await (const row of records(opt('filings'), header => {
+    for (const field of ['corp_number', 'legal_name', 'corporation_type', 'effective_date']) {
+      if (!header.includes(field)) throw new Error('Iowa filing columns changed.');
+    }
+  })) {
+    const name = legalNameKey(row.legal_name || '');
+    const dot = byName.get(name);
+    if (!dot) continue;
+    if (seen.has(dot)) { delete dates[dot]; continue; }
+    seen.add(dot);
+    const formed = filingDate(row.effective_date?.trim() || '');
+    if (formed && row.corp_number?.trim() && /\bDOMESTIC\b/i.test(row.corporation_type)) dates[dot] = { name, formed };
+  }
+  const count = Object.keys(dates).length;
+  if (!count) throw new Error('No Iowa matches. Keeping the previous index.');
+  const index = { importedAt: new Date().toISOString(), dates };
+  await writeObject('import/filings/IA.json.gz', gzipSync(JSON.stringify(index)), 'application/gzip');
+  console.log(`Iowa filings: ${count} unambiguous domestic matches from ${movers.length} census records`);
+}
+
+if (mode === 'iowa' && opt('filings')) await iowa();
+else if (mode === 'check') await check();
 else if (mode === 'run') await run();
-else { console.error('Usage: registry-import.mjs check | run --census <csv> --authority <csv> [--dictionary <pdf>] [--out <dir>]'); process.exit(2); }
+else { console.error('Usage: registry-import.mjs iowa --filings <csv> | check | run --census <csv> --authority <csv> [--dictionary <pdf>] [--out <dir>]'); process.exit(2); }

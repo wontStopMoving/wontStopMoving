@@ -1,3 +1,4 @@
+import { filingDate, legalNameKey } from '../state-filings';
 import { sodaHeaders } from './soda-token';
 
 /**
@@ -54,6 +55,41 @@ async function dcFilings(name: string): Promise<SosRecord[]> {
   });
 }
 
+// The SCC's two open data snapshots use different date formats. They are
+// historical and cannot establish whether a company is currently active.
+const VA_TABLES = [
+  { id: '6d55efe1-1784-414a-a38e-ce1f6b4be5fe', type: 'LLC', dataset: 'cdb25eb3-b177-42c6-97e9-be2b170fd778' },
+  { id: '9d79f14f-86cd-4ce2-b2da-2df005958e0d', type: 'Corporation', dataset: '3c73d9b4-a544-4cd5-a25f-f522d32815f1' },
+];
+
+async function virginiaFilings(name: string): Promise<SosRecord[]> {
+  const terms = nameKey(name).slice(0, 100);
+  if (terms.length < 3) return [];
+  const limit = 25;
+  const groups = await Promise.all(VA_TABLES.map(async table => {
+    const params = new URLSearchParams({
+      resource_id: table.id, fields: 'EntityID,Name,IncorpDate,IncorpState',
+      q: JSON.stringify({ Name: terms }), limit: String(limit), include_total: 'false',
+    });
+    const response = await fetch(`https://data.virginia.gov/api/3/action/datastore_search?${params}`, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) throw new Error(`Virginia business registry answered ${response.status}`);
+    const body = await response.json() as { success?: boolean; result?: { records?: Record<string, unknown>[] } };
+    const rows = body.result?.records;
+    if (!body.success || !Array.isArray(rows)) throw new Error('Virginia business registry returned no records field');
+    // Never select a unique match from an incomplete result set.
+    if (rows.length >= limit) return null;
+    return rows.filter(row => legalNameKey(s(row.Name)) === legalNameKey(name)).map(row => ({
+      state: 'VA', name: s(row.Name), id: s(row.EntityID), entityType: table.type,
+      formed: s(row.IncorpState) === 'VA' && s(row.EntityID) ? filingDate(s(row.IncorpDate)) : '',
+      active: null, status: '', agent: '', agentAddress: '',
+      source: 'Virginia State Corporation Commission (historical)', url: `https://data.virginia.gov/dataset/${table.dataset}`,
+    }));
+  }));
+  return groups.some(rows => !rows) ? [] : groups.flatMap(rows => rows ?? []);
+}
+
 const ADAPTERS: Record<string, (name: string) => Promise<SosRecord[]>> = {
   CO: async name => (await soda<Record<string, string>>('data.colorado.gov', '4ykn-tg5h', `upper(entityname) like '${esc(name)}%'`)).map(r => ({
     state: 'CO', name: s(r.entityname), status: s(r.entitystatus), active: /good standing|exists/i.test(s(r.entitystatus)), entityType: s(r.entitytype), formed: day(r.entityformdate),
@@ -101,6 +137,7 @@ const ADAPTERS: Record<string, (name: string) => Promise<SosRecord[]>> = {
     agent: '', agentAddress: '', id: s(r.filing_number), source: PA_SOURCE, url: 'https://data.pa.gov/d/xvd7-5r2c',
   })),
   DC: dcFilings,
+  VA: virginiaFilings,
 };
 
 export const SOS_FREE_STATES = Object.keys(ADAPTERS);
@@ -113,6 +150,42 @@ export const SOS_SEARCH: Record<string, string> = {
   PA: 'https://file.dos.pa.gov/search/business', IL: 'https://apps.ilsos.gov/businessentitysearch/', NJ: 'https://www.njportal.com/DOR/BusinessNameSearch/',
   AZ: 'https://ecorp.azcc.gov/EntitySearch/Index', NV: 'https://esos.nv.gov/EntitySearch/OnlineEntitySearch', MA: 'https://corp.sec.state.ma.us/corpweb/corpsearch/CorpSearch.aspx',
   DC: 'https://dlcp.dc.gov/page/corporations',
+  AK: 'https://www.commerce.alaska.gov/web/cbpl/Corporations/BusinessSearch.aspx',
+  AL: 'https://www.sos.alabama.gov/government-records/business-entity-records',
+  AR: 'https://www.sos.arkansas.gov/corps/search_all.php',
+  DE: 'https://icis.corp.delaware.gov/ecorp/EntitySearch/NameSearch.aspx',
+  HI: 'https://hbe.ehawaii.gov/documents/search.html',
+  IA: 'https://sos.iowa.gov/search/business/search.aspx',
+  ID: 'https://sosbiz.idaho.gov/search/business',
+  IN: 'https://bsd.sos.in.gov/publicbusinesssearch',
+  KS: 'https://www.sos.ks.gov/eforms/BusinessEntity/Search',
+  KY: 'https://sosbes.sos.ky.gov/BusSearchNProfile/Search.aspx',
+  LA: 'https://coraweb.sos.la.gov/CommercialSearch/CommercialSearch.aspx',
+  MD: 'https://egov.maryland.gov/BusinessExpress/EntitySearch',
+  ME: 'https://apps3.web.maine.gov/nei-sos-icrs/ICRS?MainPage=',
+  MI: 'https://mibusinessregistry.lara.state.mi.us/search/business',
+  MN: 'https://mblsportal.sos.mn.gov/Business/Search',
+  MO: 'https://bsd.sos.mo.gov/BusinessEntity/BESearch.aspx',
+  MS: 'https://business.sos.ms.gov/star/',
+  MT: 'https://biz.sosmt.gov/search/business',
+  NC: 'https://www.sosnc.gov/online_services/search/by_title/_business_registration',
+  ND: 'https://firststop.sos.nd.gov/search/business',
+  NE: 'https://sos.nebraska.gov/business-services/corporate-and-business',
+  NH: 'https://quickstart.sos.nh.gov/online/BusinessInquire',
+  NM: 'https://enterprise.sos.nm.gov/search/business',
+  OH: 'https://businesssearch.ohiosos.gov/',
+  OK: 'https://business.sos.ok.gov/corp/corpInquiryFind.aspx',
+  PR: 'https://www.estado.pr.gov/en/services/services-corporations',
+  RI: 'https://business.sos.ri.gov/CorpWeb/CorpSearch/CorpSearch.aspx',
+  SC: 'https://businessfilings.sc.gov/BusinessFilingInhouse/Entity/Search',
+  SD: 'https://sosenterprise.sd.gov/businessservices/business/filingsearch.aspx',
+  TN: 'https://tncab.tnsos.gov/business-entity-search',
+  UT: 'https://commerce.utah.gov/corporations/searches/',
+  VA: 'https://cis.scc.virginia.gov/EntitySearch/Index',
+  VT: 'https://bizfilings.vermont.gov/',
+  WI: 'https://apps.dfi.wi.gov/apps/corpsearch/search.aspx',
+  WV: 'https://apps.wv.gov/sos/businessentitysearch/',
+  WY: 'https://wyobiz.wyo.gov/Business/filingSearch.aspx',
 };
 export const sosSearchUrl = (state: string) => SOS_SEARCH[state] || `https://www.google.com/search?q=${encodeURIComponent(`${state} secretary of state business entity search`)}`;
 
@@ -120,6 +193,12 @@ export const sosSearchUrl = (state: string) => SOS_SEARCH[state] || `https://www
 export async function lookupSos(state: string, names: string[]): Promise<{ matches: SosRecord[]; best: SosRecord | null } | null> {
   const adapter = ADAPTERS[state];
   if (!adapter) return null;
+  // Virginia's archive can include dissolved entities. Require one exact
+  // legal-name match across both tables, never a DBA or fuzzy fallback.
+  if (state === 'VA') {
+    const records = names[0] ? await adapter(names[0]) : [];
+    return records.length === 1 ? { matches: records, best: records[0] } : { matches: [], best: null };
+  }
   const seen = new Set<string>(), matches: SosRecord[] = [];
   for (const n of names.filter(Boolean)) {
     const query = n.replace(/[^A-Za-z0-9 &'-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -135,7 +214,8 @@ export async function lookupSos(state: string, names: string[]): Promise<{ match
 export function matchedFormation(mover: { state: string; name: string; dba: string }, result?: { matches?: SosRecord[]; best?: SosRecord | null }) {
   const names = new Set([mover.name, mover.dba].map(nameKey).filter(Boolean));
   const candidates = [...(result?.matches || []), ...(result?.best ? [result.best] : [])];
-  const exact = candidates.filter(record => record.state === mover.state && names.has(nameKey(record.name)));
+  const exact = candidates.filter(record => record.state === mover.state &&
+    (mover.state === 'VA' ? legalNameKey(mover.name) === legalNameKey(record.name) : names.has(nameKey(record.name))));
   const filings = new Map(exact.map(record => [`${record.id}:${record.formed}`, record]));
   const [record] = filings.values();
   if (filings.size !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(record?.formed || '')) return { formed: null, formationSource: null };

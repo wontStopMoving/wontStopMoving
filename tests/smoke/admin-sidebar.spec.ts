@@ -416,3 +416,31 @@ test('job chat names people by their part in the job, whatever name a message cl
   await expect(times).toHaveCount(2);
   await expect(page.getByText('Only after the move is done')).toBeVisible();
 });
+
+test('admin sees Iowa formations and can return to Virginia manual checks @mobile', async ({ page }) => {
+  await signInPortal(page, 'admin');
+  await page.route('**/api/admin/site-audit/prospects?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const iowa = params.get('state') === 'IA';
+    const sorted = params.get('sort') === 'formation';
+    return route.fulfill({ json: {
+      page: 1, pages: 1, total: 1, formationLookupAvailable: !iowa,
+      filingsImportedAt: iowa ? '2026-10-01T00:00:00Z' : null,
+      stateRegistryUrl: iowa ? 'https://sos.iowa.gov/search/business/search.aspx' : 'https://cis.scc.virginia.gov/EntitySearch/Index',
+      rows: [{ dot: '8865501', name: sorted ? 'Newest formation' : 'Fixture Moving', city: iowa ? 'Ames' : 'Reston',
+        fmcsaAdded: '2026-09-01', formed: iowa ? '2026-06-01' : null, formationSource: iowa ? 'Iowa Secretary of State' : null,
+        website: null, audit: null }],
+    } });
+  });
+  await page.goto('/dashboard/admin/site-audit');
+  const state = page.getByRole('combobox', { name: 'State', exact: true });
+  await state.selectOption('IA');
+  await expect(page.getByRole('row').filter({ hasText: 'Fixture Moving' })).toContainText('2026-06-01');
+  const sort = page.getByRole('checkbox', { name: 'Newest state formations first' });
+  await sort.check();
+  await expect(page.getByRole('link', { name: 'Newest formation' })).toBeVisible();
+  await state.selectOption('VA');
+  await expect(page.getByText(/Virginia’s historical/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check state filing for Fixture Moving' })).toBeVisible();
+  await expect(sort).toHaveCount(0);
+});

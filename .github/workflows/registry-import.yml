@@ -10,6 +10,10 @@ on:
     - cron: '30 11 * * *' # 3:30 or 4:30 am Pacific, after the DOT's overnight refresh.
   workflow_dispatch:
     inputs:
+      filings_only:
+        description: Refresh only Iowa formation dates using the existing census
+        type: boolean
+        default: false
       force:
         description: Import now, even if one isn't due
         type: boolean
@@ -56,6 +60,7 @@ jobs:
 
       - name: Is an import due?
         id: check
+        if: ${{ !inputs.filings_only }}
         run: node scripts/registry-import.mjs check
 
       - name: Download the census, authority and data dictionary
@@ -101,3 +106,23 @@ jobs:
           node --max-old-space-size=6144 scripts/registry-import.mjs run \
             --census "$RUNNER_TEMP/dot/census.csv" --authority "$RUNNER_TEMP/dot/authority.csv" \
             --source-updated "${SOURCE_UPDATED:-}" "${DICT[@]}"
+
+      # Iowa publishes a monthly archive, not a per-company API. Join it once
+      # after a census refresh so no admin request has to download the archive.
+      - name: Match Iowa domestic formations to Iowa movers
+        if: steps.check.outputs.due == 'true' || inputs.filings_only
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/iowa.zip"
+          csv="$RUNNER_TEMP/iowa.csv"
+          trap 'rm -f "$archive" "$csv"' EXIT
+          curl -fsSL --max-time 1200 --retry 1 --max-filesize 200000000 \
+            'https://data.iowa.gov/api/dataset-download?path=datasets%2F554%2Frows.csv' -o "$archive"
+          (ulimit -f 262144; unzip -p "$archive" active_iowa_business_entities_554_rows.csv > "$csv")
+          # A full snapshot has over 350,000 records. Keep the previous index
+          # if the portal publishes a fragment or changes its export format.
+          if [ "$(wc -l < "$csv")" -lt 250000 ]; then
+            echo "::error::Iowa archive is unexpectedly small."
+            exit 1
+          fi
+          node scripts/registry-import.mjs iowa --filings "$csv"

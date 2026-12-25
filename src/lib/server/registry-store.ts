@@ -2,6 +2,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { adminBucket } from './firebase-admin';
+import type { IowaFilings } from '@/lib/state-filings';
 import type { Mover } from '@/lib/registry';
 import type { CarrierTuple } from '@/lib/carriers';
 
@@ -181,4 +182,14 @@ export type NewCarriers = { generatedAt: string; baseline: boolean; skipped: boo
 export async function loadNewCarriers(): Promise<NewCarriers | null> {
   const bytes = await readFileBytes('import/new-carriers.json.gz').catch(() => null);
   return bytes ? JSON.parse(gunzipSync(bytes).toString('utf8')) : null;
+}
+
+/** A small private index from the registry import. A missing or stale file
+ * must not prevent browsing movers or be mistaken for a negative match. */
+export async function loadIowaFilings() {
+  const bytes = await readFileBytes('import/filings/IA.json.gz');
+  if (!bytes) return null;
+  const index: IowaFilings = JSON.parse(gunzipSync(bytes).toString('utf8'));
+  const age = Date.now() - Date.parse(index.importedAt);
+  return age >= 0 && age < 45 * 86400_000 && index.dates ? index : null;
 }
