@@ -90,6 +90,12 @@ test('job and review texts follow consent and lifecycle events without leaking p
   assert.ok(texts.some(text=>text.to==='+15555550123' && text.body.includes(`/dashboard/customer/moves/${id}`) && text.body.includes('Any honest star rating')));
   assert.ok(texts.some(text=>text.to==='+15555550124' && text.body.includes('awaiting processing')));
   assert.ok(texts.every(text=>!text.body.includes('123456')));
+  // Nobody entered a code when an admin released the payment, so those texts don't mention one.
+  await db.doc('jobs/money-sms-released').set({...(await db.doc(`jobs/${id}`).get()).data(),payoutStatus:'paid',releasedByAdmin:true});
+  await notices.notifyCompletedJobTexts('money-sms-released');
+  const released=(await db.collection('smsOutbox').where('jobId','==','money-sms-released').get()).docs.map(doc=>doc.data().body);
+  assert.equal(released.length,2);
+  assert.ok(released.every(body=>body.includes('was released.') && !body.includes('code')));
 });
 
 test('cart rejects one-hour, invalid dates, duplicate items and unsupported services', () => {
@@ -239,6 +245,55 @@ test('a payment code works from the move date on; before it, only an admin can c
   for (const paid of [await complete('today'),await complete('later'),await complete('admin','123456',{uid:'money-admin',isAdmin:true})]) assert.equal(paid.payoutStatus,'paid');
   assert.equal((await db.doc('jobs/money-date-admin').get()).data().payeeProviderId,uid);
   assert.equal(stripe.transfersMade.size,3);
+});
+
+test('an admin release pays the assigned mover once, without the code and also after five wrong ones', async () => {
+  const stripe=fakeStripe(), [admin,uid,newcomer,customer]=['admin','crew','newcomer','customer'].map(name=>`money-adminrelease-${name}`);
+  // The route with its real role check. The token stands for the account.
+  const auth=load('auth',{'./firebase-admin':{adminDb:()=>db,adminAuth:()=>({verifyIdToken:async token=>({uid:token})})}});
+  const lifecycle=load('jobs', { './firebase-admin':{adminDb:()=>db}, './auth':auth, './notifications':{enqueueEmail:async()=>{},notifyPaidJob:async()=>{}}, './shop':{}, './routing':{}, './referrals':{}, './rewards':{...rewardService(),grantMoveCredit:async()=>{}}, '@/lib/stripe':{stripe}, './mover-orders':{}, './move-benefits':{}, './money-operation':{moneyOperation}, './guest-account':{sendGuestPasswordEmail:async()=>{}}, './extra-hours':{payExtraCharges:async()=>true} });
+  const { POST }=load(new URL('../src/app/api/admin/jobs/[id]/release/route.ts',import.meta.url), {'@/lib/server/jobs':lifecycle,'@/lib/server/auth':{...auth,requireStripe:()=>{}}});
+  const release=async (id,who=admin,body={providerId:uid})=>{
+    const response=await POST(new Request('https://example.test',{method:'POST',headers:{authorization:`Bearer ${who}`},body:JSON.stringify(body)}),{params:Promise.resolve({id:`money-adminrelease-${id}`})});
+    return {status:response.status,...await response.json()};
+  };
+  const read=async id=>(await db.doc(`jobs/money-adminrelease-${id}`).get()).data();
+  for (const [who,role] of [[admin,'admin'],[uid,'provider'],[customer,'customer']]) await db.doc(`users/${who}`).set({role});
+  await db.doc(`providers/${uid}`).set({stripeAccountId:`acct_${uid}`,stripeOnboardingComplete:true});
+  for (const [id,change] of Object.entries({locked:{},nobody:{providerIds:[]},unpaid:{paymentStatus:'pending'},held:{paymentHold:true},cancelled:{status:'cancelled'},changed:{providerIds:[newcomer,uid]},mismatch:{payoutAccountId:'acct_money-other'},waiting:{providerIds:[newcomer]}})) {
+    await db.doc(`jobs/money-adminrelease-${id}`).set({customerId:customer,providerIds:[uid],status:'confirmed',paymentStatus:'paid',paymentIntentId:`pi_adminrelease_${id}`,amountPaid:100,providerPayoutCents:providerShareCents(10000),reviewRefundEligible:true,...change});
+    await db.doc(`jobSecrets/money-adminrelease-${id}`).set({customerId:customer,releaseCode:'123456',failedAttempts:0});
+  }
+  const enterCode=(code,who)=>lifecycle.completeJobWithCode({jobId:'money-adminrelease-locked',code,...who});
+  for (let tries=0;tries<5;tries++) await assert.rejects(()=>enterCode('654321',{uid,isAdmin:false}),{status:400});
+  await assert.rejects(()=>enterCode('123456',{uid:admin,isAdmin:true}),{status:423});
+
+  // Only an admin can do it, and only for the mover they confirmed.
+  assert.deepEqual([(await release('locked',uid)).status,(await release('locked',customer)).status,(await release('locked',admin,{})).status],[403,403,400]);
+  assert.equal((await read('locked')).status,'confirmed');
+  for (const [id,reason] of Object.entries({nobody:/Assign a mover first/,unpaid:/hasn't paid/,held:/on hold/,cancelled:/already cancelled/,changed:/Another mover is assigned/,mismatch:/different Stripe account/,missing:/not found/})) {
+    const before=await read(id), refused=await release(id);
+    assert.equal(refused.status,id==='missing'?404:409); assert.match(refused.error,reason);
+    assert.deepEqual(await read(id),before);
+  }
+  assert.equal(stripe.transfersMade.size,0);
+
+  // Two clicks at the same time, and one more later.
+  const clicks=await Promise.all([release('locked'),release('locked')]);
+  assert.deepEqual(clicks.map(click=>click.status).sort(),[200,409]);
+  assert.equal(clicks.find(click=>click.status===200).payoutStatus,'paid');
+  assert.match((await release('locked')).error,/already completed/);
+  const done=await read('locked');
+  assert.deepEqual([done.status,done.payoutStatus,done.payeeProviderId,done.completedBy,done.releasedByAdmin],['completed','paid',uid,admin,true]);
+  assert.ok(done.releaseConfirmedAt);
+  assert.deepEqual([...stripe.transfersMade.values()].map(({id,params})=>[id,params.amount,params.destination]),[[done.payoutTransferId,providerShareCents(10000),`acct_${uid}`]]);
+
+  // Without a Stripe setup the money waits, and the usual recovery pays it later.
+  assert.equal((await release('waiting',admin,{providerId:newcomer})).payoutStatus,'needs_manual_payout');
+  assert.equal((await read('waiting')).payoutStatus,'needs_manual_payout'); assert.equal(stripe.transfersMade.size,1);
+  await db.doc(`providers/${newcomer}`).set({stripeAccountId:`acct_${newcomer}`,stripeOnboardingComplete:true});
+  assert.equal((await lifecycle.payoutCompletedJob('money-adminrelease-waiting')).payoutStatus,'paid');
+  assert.equal(stripe.transfersMade.size,2);
 });
 
 test('customer can release their own paid move from the app, once, on or after the move date', async () => {

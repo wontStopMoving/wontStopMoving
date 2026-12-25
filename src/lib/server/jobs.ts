@@ -237,6 +237,25 @@ async function requestReview(jobId: string) {
   }
 }
 
+/** What every release writes on the job: it is completed, and this provider gets the payout. */
+const releasedJob = (completedBy: string, payeeUid?: string) => ({
+  status: "completed",
+  completedAt: FieldValue.serverTimestamp(),
+  completedBy,
+  payoutStatus: "processing",
+  payeeProviderId: payeeUid || null,
+  releaseConfirmedAt: FieldValue.serverTimestamp(),
+  completionTextsPending: true,
+});
+
+/** What follows every release: the review request, the customer's move credit and the payout. */
+async function payReleasedJob(jobId: string): Promise<CompletionResult> {
+  await requestReview(jobId);
+  // Marketplace reviews earn an original-method refund, not move-credit rewards.
+  if (!(await adminDb().doc(`jobs/${jobId}`).get()).data()?.reviewRefundEligible) await grantMoveCredit(jobId);
+  return payoutCompletedJob(jobId);
+}
+
 /**
  * Completes a job when the assigned provider (or an admin) enters the
  * customer's release code, then pays the provider 85% of what the customer
@@ -278,15 +297,7 @@ export async function completeJobWithCode(params: {
       return { ok: false as const, remaining: MAX_CODE_ATTEMPTS - attempts - 1 };
     }
     const payeeUid = isAdmin ? providerIds[0] : uid;
-    tx.update(jobRef, {
-      status: "completed",
-      completedAt: FieldValue.serverTimestamp(),
-      completedBy: uid,
-      payoutStatus: "processing",
-      payeeProviderId: payeeUid || null,
-      releaseConfirmedAt: FieldValue.serverTimestamp(),
-      completionTextsPending: true,
-    });
+    tx.update(jobRef, releasedJob(uid, payeeUid));
     return {
       ok: true as const,
       payeeUid,
@@ -304,11 +315,7 @@ export async function completeJobWithCode(params: {
     );
   }
 
-  await requestReview(jobId);
-  // Marketplace reviews earn an original-method refund, not move-credit rewards.
-  if (!(await jobRef.get()).data()?.reviewRefundEligible) await grantMoveCredit(jobId);
-
-  return payoutCompletedJob(jobId);
+  return payReleasedJob(jobId);
 }
 
 /**
@@ -333,20 +340,38 @@ export async function releaseJobByCustomer(params: { jobId: string; uid: string 
     if (typeof data.moveDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.moveDate) && data.moveDate > today) {
       throw new HttpError(409, "You can release payment on or after your move date.");
     }
-    tx.update(jobRef, {
-      status: "completed",
-      completedAt: FieldValue.serverTimestamp(),
-      completedBy: uid,
-      releasedByCustomer: true,
-      payoutStatus: "processing",
-      payeeProviderId: providerIds[0],
-      releaseConfirmedAt: FieldValue.serverTimestamp(),
-      completionTextsPending: true,
-    });
+    tx.update(jobRef, { ...releasedJob(uid, providerIds[0]), releasedByCustomer: true });
   });
-  await requestReview(jobId);
-  if (!(await jobRef.get()).data()?.reviewRefundEligible) await grantMoveCredit(jobId);
-  return payoutCompletedJob(jobId);
+  return payReleasedJob(jobId);
+}
+
+/**
+ * An admin releases the payment without the customer's code, for example after
+ * five wrong ones. Same payout as the code path, on any date. It goes to the
+ * first assigned provider, and only if that is the one the admin confirmed.
+ * The caller checks the role.
+ */
+export async function releaseJobByAdmin(params: { jobId: string; providerId: string; uid: string }): Promise<CompletionResult> {
+  const { jobId, providerId, uid } = params;
+  const db = adminDb();
+  const jobRef = db.doc(`jobs/${jobId}`);
+  await db.runTransaction(async (tx) => {
+    const data = (await tx.get(jobRef)).data();
+    if (!data) throw new HttpError(404, "Job not found.");
+    if (data.status === "completed" || data.status === "cancelled") throw new HttpError(409, `This job is already ${data.status}.`);
+    if (data.paymentStatus !== "paid") throw new HttpError(409, "The customer hasn't paid for this job, so there is nothing to release.");
+    if (data.paymentHold) throw new HttpError(409, "This payment is on hold because of a refund or a dispute. Check it in Stripe.");
+    const payeeUid = Array.isArray(data.providerIds) ? data.providerIds[0] : undefined;
+    if (!payeeUid) throw new HttpError(409, "Assign a mover first. There is nobody to pay yet.");
+    if (payeeUid !== providerId) throw new HttpError(409, "Another mover is assigned now. Check who gets the payment and try again.");
+    // The booking can store the account to pay. It has to be this mover's.
+    const payee = (await tx.get(db.doc(`providers/${payeeUid}`))).data();
+    if (data.payoutAccountId && data.payoutAccountId !== payee?.stripeAccountId) {
+      throw new HttpError(409, "This booking's payout is set to a different Stripe account than the assigned mover's. Correct that before releasing it.");
+    }
+    tx.update(jobRef, { ...releasedJob(uid, payeeUid), releasedByAdmin: true });
+  });
+  return payReleasedJob(jobId);
 }
 
 /** Safe recovery for interrupted transfers. A stale ambiguous operation is held for manual reconciliation. */

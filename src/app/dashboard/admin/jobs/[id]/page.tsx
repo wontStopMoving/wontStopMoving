@@ -1,11 +1,11 @@
 "use client";
 
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, ApiError } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDoc, useMemoFirebase, useFirestore, useAuth } from "@/firebase";
-import { doc, updateDoc } from "firebase/firestore";
+import { doc } from "firebase/firestore";
 import { DispatchSuggestions } from "@/components/admin/dispatch-suggestions";
 import { MoveDetailsEditor } from "@/components/jobs/move-details-editor";
 import { JobTeamPanel } from "@/components/jobs/job-team-panel";
@@ -16,6 +16,13 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+
+/** What happened to the mover's 85%. A completed job can still be waiting for its payout. */
+const PAYOUT_STATES: Record<string, { label: string; className: string }> = {
+  processing: { label: "Processing", className: "bg-orange-500 hover:bg-orange-600" },
+  needs_manual_payout: { label: "Needs follow-up", className: "bg-red-500 hover:bg-red-600" },
+  paid: { label: "Paid", className: "bg-green-500 hover:bg-green-600" },
+};
 
 export default function AdminJobDetailsPage() {
   const { id } = useParams() as { id: string };
@@ -38,14 +45,37 @@ export default function AdminJobDetailsPage() {
   }, [firestore, id]);
   const { data: jobSecret } = useDoc(secretRef);
 
-  const forceCompleteJob = async () => {
-    if (!jobRef || !job) return;
+  // The payout goes to the first assigned mover.
+  const payeeId = job?.providerIds?.[0];
+  const payeeRef = useMemoFirebase(() => {
+    if (!firestore || !payeeId) return null;
+    return doc(firestore, "providers", payeeId);
+  }, [firestore, payeeId]);
+  const { data: payee } = useDoc(payeeRef);
+
+  const handleReleasePayment = async () => {
+    if (!payeeId) {
+      toast({ variant: "destructive", title: "Payment not released", description: "Assign a mover first. There is nobody to pay yet." });
+      return;
+    }
+    // Right after a change of mover, `payee` can still be the previous one.
+    const mover = (payee?.id === payeeId && (payee.businessName || payee.name)) || "the assigned mover";
+    if (!window.confirm(`Release this payment without the customer's code? The job is completed and ${mover} is paid their 85% right away. This can't be undone.`)) return;
     setUpdating(true);
     try {
-      await updateDoc(jobRef, { status: "completed" });
-      toast({ title: "Job Force Completed", description: "Payment manually released to the provider." });
+      const result = await apiFetch<{ payoutStatus: string }>(auth, `/api/admin/jobs/${id}/release`, { providerId: payeeId });
+      toast(result.payoutStatus === "paid"
+        ? { title: "Payment sent", description: `The 85% payout was sent to the connected Stripe account of ${mover}. Bank arrival may take longer.` }
+        : { title: "Payout needs follow-up", description: "The job is completed, but the payout was not sent. Check the mover's Stripe setup, then retry it under Mover Payments." });
     } catch (error) {
-      toast({ variant: "destructive", title: "Action Failed", description: "Could not modify job state." });
+      // Below 500 the server refused. Otherwise the payment may have gone out before the error.
+      const refused = error instanceof ApiError && error.status < 500;
+      const reason = error instanceof ApiError ? error.message : "The server didn't answer.";
+      toast({
+        variant: "destructive",
+        title: refused ? "Payment not released" : "Release not confirmed",
+        description: refused ? reason : `${reason} The payout state on this page shows whether the payment went out.`,
+      });
     } finally {
       setUpdating(false);
     }
@@ -78,6 +108,8 @@ export default function AdminJobDetailsPage() {
         <div className="p-20 text-center font-bold text-red-500 uppercase">Job not found.</div>
     );
   }
+
+  const payout = PAYOUT_STATES[job.payoutStatus];
 
   return (
       <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
@@ -148,12 +180,13 @@ export default function AdminJobDetailsPage() {
 
               <div className="flex justify-between items-center py-2 border-b border-accent/10">
                 <p className="text-xs font-bold text-muted-foreground uppercase">Payout State</p>
-                {job.status === 'confirmed' || job.status === 'in-progress' ? (
-                  <Badge className="bg-orange-500 hover:bg-orange-600 text-[10px] uppercase">Locked</Badge>
-                ) : job.status === 'completed' ? (
-                  <Badge className="bg-green-500 hover:bg-green-600 text-[10px] uppercase">Released</Badge>
+                {payout ? (
+                  <div className="flex items-center gap-2">
+                    {job.payoutStatus !== "paid" && <Link href="/dashboard/admin/mover-payments" className="text-xs font-bold underline">Mover Payments</Link>}
+                    <Badge className={`${payout.className} text-[10px] uppercase`}>{payout.label}</Badge>
+                  </div>
                 ) : (
-                  <Badge variant="outline" className="text-[10px] uppercase">{job.status}</Badge>
+                  <Badge variant="outline" className="text-[10px] uppercase">Not released</Badge>
                 )}
               </div>
 
@@ -162,7 +195,7 @@ export default function AdminJobDetailsPage() {
                   <Button 
                     variant="outline" 
                     className="flex-1 border-accent text-accent hover:bg-accent hover:text-white uppercase tracking-widest text-[10px] font-black"
-                    onClick={forceCompleteJob}
+                    onClick={handleReleasePayment}
                     disabled={updating}
                   >
                     <Key className="w-4 h-4 mr-2" /> Force Release

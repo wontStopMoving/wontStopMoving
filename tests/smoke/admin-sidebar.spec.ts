@@ -239,6 +239,60 @@ test('a mover can use the payment code from the move date on, also on a page lef
   await expect(page.getByText(/^Job Completed!/).first()).toBeVisible();
 });
 
+test('an admin confirms a payment release first, and the page says what happened to the payout', async ({ page }) => {
+  const id = randomUUID(), mover = `fixture-mover-${id}`;
+  const job = { customerId: 'fixture-customer', providerIds: [mover], status: 'confirmed', paymentStatus: 'paid', price: 100, moveDate: '2030-06-15', pickupAddress: 'Synthetic pickup', dropoffAddress: 'Synthetic dropoff' };
+  // A completed job can still be waiting for its payout.
+  const jobs = {
+    open: { job, payout: 'Not released' },
+    nobody: { job: { ...job, providerIds: [] }, payout: 'Not released' },
+    unpaid: { job: { ...job, status: 'completed' }, payout: 'Not released' },
+    waiting: { job: { ...job, status: 'completed', payoutStatus: 'needs_manual_payout' }, payout: 'Needs follow-up' },
+    paid: { job: { ...job, status: 'completed', payoutStatus: 'paid' }, payout: 'Paid' },
+  };
+  await signInPortal(page, 'admin', db => Promise.all([
+    db.doc(`providers/${mover}`).set({ status: 'approved', name: 'Fixture owner', businessName: 'Fixture Movers' }),
+    ...Object.entries(jobs).map(([name, { job }]) => db.doc(`jobs/${name}-${id}`).set(job)),
+  ]));
+  const release = page.getByRole('button', { name: 'Force Release' }), requests: unknown[] = [];
+  let answer = {}, question = '';
+  await page.route(`**/api/admin/jobs/*-${id}/release`, route => { requests.push(route.request().postDataJSON()); return route.fulfill(answer); });
+
+  // Saying no sends nothing. The question names the mover as soon as their record is loaded.
+  await page.goto(`/dashboard/admin/jobs/open-${id}`);
+  await expect(async () => {
+    page.once('dialog', dialog => { question = dialog.message(); return dialog.dismiss(); });
+    await release.click();
+    expect(question).toContain('Fixture Movers is paid their 85% right away');
+  }).toPass();
+  expect(requests).toEqual([]);
+
+  page.on('dialog', dialog => dialog.accept());
+  for (const [next, message] of [
+    [{ json: { payoutStatus: 'paid' } }, 'The 85% payout was sent to the connected Stripe account of Fixture Movers. Bank arrival may take longer.'],
+    [{ json: { payoutStatus: 'needs_manual_payout' } }, "The job is completed, but the payout was not sent. Check the mover's Stripe setup, then retry it under Mover Payments."],
+    [{ status: 409, json: { error: 'A made-up reason.' } }, 'A made-up reason.'],
+    [{ status: 500, json: { error: 'A made-up fault.' } }, 'A made-up fault. The payout state on this page shows whether the payment went out.'],
+  ] as const) {
+    answer = next;
+    await release.click();
+    await expect(page.getByText(message, { exact: true }).first()).toBeVisible();
+  }
+  expect(requests).toEqual(Array(4).fill({ providerId: mover }));
+
+  await page.goto(`/dashboard/admin/jobs/nobody-${id}`);
+  await release.click();
+  await expect(page.getByText('Assign a mover first. There is nobody to pay yet.', { exact: true }).first()).toBeVisible();
+  expect(requests).toHaveLength(4);
+
+  for (const [name, { payout }] of Object.entries(jobs)) {
+    await page.goto(`/dashboard/admin/jobs/${name}-${id}`);
+    const state = page.getByText('Payout State', { exact: true }).locator('..');
+    await expect(state.getByText(payout, { exact: true })).toBeVisible();
+    await expect(state.getByRole('link', { name: 'Mover Payments' })).toHaveCount(name === 'waiting' ? 1 : 0);
+  }
+});
+
 test('employees retain access to staff lookup through either URL', async ({ page }) => {
   await signInPortal(page, 'employee');
   for (const path of ['/dashboard/employee/lookup', '/dashboard/admin/lookup']) {

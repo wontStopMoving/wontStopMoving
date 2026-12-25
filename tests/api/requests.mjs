@@ -20,7 +20,7 @@ const publicRequests = Object.entries(publicApi.paths).flatMap(([path, { paramet
  * office use: [route, who sends it, body or query, options]. checks.mjs sends
  * each as it is, then again and again with one value replaced by something the
  * route does not expect. The admin entries at the end are there because that
- * once caused a server error.
+ * once caused a server error, or because the route pays someone.
  */
 export const REQUESTS = [
   ...publicRequests,
@@ -105,4 +105,5 @@ export const REQUESTS = [
   ['POST /api/admin/legends', 'admin', { action: 'safety', group: 'national' }],
   ['POST /api/admin/site-audit/send', 'admin', { batch: [{ to: 'owner@example.com', auditId: 'fixture-audit', companyName: 'Fixture Movers', url: 'https://fixture-mover.example', score: 60, grade: 'C', topGaps: ['No price calculator'] }] }],
   ['POST /api/admin/team', 'admin', { action: 'cancel', email: 'friend@example.com' }],
+  ['POST /api/admin/jobs/[id]/release', 'admin', { providerId: 'provider' }, { params: { id: 'fixture-job' } }],
 ];
