@@ -2783,3 +2783,104 @@ test('outreach can read a cached formation from a supported registry as an admin
   assert.equal(list.formationLookupAvailable, true);
   assert.equal(list.rows[0].formationSource, filing.source);
 });
+
+test('all US prospect lists link to registry sites, including states with manual lookup only', async () => {
+  const { US_STATES } = await import('../src/lib/registry.ts');
+  const { SOS_SEARCH, sosSearchUrl } = await import('../src/lib/server/sos.ts');
+  for (const state of US_STATES) {
+    assert.ok(SOS_SEARCH[state], state);
+    const link = new URL(sosSearchUrl(state));
+    assert.equal(link.protocol, 'https:');
+    assert.notEqual(link.hostname, 'www.google.com');
+  }
+});
+
+test('Virginia checks both historical sources, accepts only local unambiguous formation dates', async t => {
+  const name = 'Fixture Moving LLC', mover = { state: 'VA', name, dba: '' };
+  const record = { Name: 'Fixture Moving, LLC', IncorpDate: '2/9/2020', IncorpState: 'VA   ', EntityID: '\t000123  ' };
+  let llcs = [record], corps = [];
+  const seen = new Set();
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://data.virginia.gov');
+    const params = url.searchParams;
+    assert.equal(params.get('fields'), 'EntityID,Name,IncorpDate,IncorpState');
+    assert.equal(JSON.parse(params.get('q')).Name, 'FIXTURE MOVING');
+    const table = params.get('resource_id');
+    seen.add(table);
+    const records = table === '6d55efe1-1784-414a-a38e-ce1f6b4be5fe' ? llcs : corps;
+    return Response.json({ success: true, result: { records } });
+  });
+  const lookup = () => lookupSos('VA', [name]);
+  const found = await lookup();
+  assert.equal(seen.size, 2);
+  assert.equal(found.best.id, '000123');
+  assert.equal(found.best.active, null);
+  assert.match(found.best.source, /historical/);
+  assert.equal(matchedFormation(mover, found).formed, '2020-02-09');
+  for (const change of [{ IncorpState: 'MD' }, { IncorpDate: '2/30/2020' }, { EntityID: '' }, { Name: 'Fixture Moving Inc' }]) {
+    llcs = [{ ...record, ...change }];
+    assert.equal(matchedFormation(mover, await lookup()).formed, null);
+  }
+  llcs = [record, { ...record, EntityID: '321' }];
+  assert.equal((await lookup()).best, null);
+  llcs = [];
+  corps = [{ ...record, Name: 'Fixture Moving Inc.', IncorpDate: '2020-12-31 00:00:00' }];
+  assert.equal((await lookupSos('VA', ['Fixture Moving Inc'])).best.formed, '2020-12-31');
+  llcs = [record];
+  corps = Array(25).fill(corps[0]);
+  assert.equal((await lookup()).best, null, 'truncated results cannot prove uniqueness');
+  corps = undefined;
+  await assert.rejects(lookup, /no records field/);
+});
+
+test('Iowa joins only unique domestic legal names and sorts across pages without exposing contact data', async () => {
+  const { mkdirSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const { gunzipSync } = await import('node:zlib');
+  const dir = process.env.REGISTRY_LOCAL_DIR;
+  const raw = Array.from({ length: 22 }, (_, i) => census({
+    phy_state: 'IA', legal_name: `Fixture Moving ${i} LLC`, dot_number: String(82000 + i),
+    add_date: `202401${String(30 - i).padStart(2, '0')}`, email_address: i === 20 ? 'info@movers.example' : '',
+  }));
+  raw[5].legal_name = raw[4].legal_name;
+  const movers = raw.map(r => ({ ...toMover(r, undefined, () => null), likelyMover: true }));
+  movers[6].name = 'Changed Name LLC';
+  const store = (path, data) => writeFileSync(join(dir, path), gzipSync(JSON.stringify(data)));
+  mkdirSync(join(dir, 'import/movers'), { recursive: true });
+  store('import/movers/IA.json.gz', raw);
+  store('IA.json.gz', movers);
+  const file = join(dir, 'filings.csv');
+  const run = () => execFileSync(process.execPath, ['scripts/registry-import.mjs', 'iowa', '--filings', file, '--out', dir], { stdio: 'pipe' });
+  const content = ['corp_number,legal_name,corporation_type,effective_date,registered_agent',
+    ...[0, 1, 2, 2, 3, 4, 6, 20, 21].map((i, n) =>
+      `${n + 1},"Fixture Moving ${i}, LLC",${i === 1 ? '35 - FOREIGN' : '34 - DOMESTIC'} LIMITED LIABILITY COMPANY,${i === 3 ? '2022-02-30' : '2022-01-' + String(i+1).padStart(2, '0')},PRIVATE`),
+  ];
+  writeFileSync(file, content.join('\n'));
+  run();
+  const path = 'import/filings/IA.json.gz';
+  const index = JSON.parse(gunzipSync(readFileSync(join(dir, path))));
+  assert.deepEqual(Object.keys(index.dates), ['82000', '82006', '82020', '82021']);
+  assert.deepEqual(index.dates['82000'], { formed: '2022-01-01', name: 'FIXTURE MOVING 0 LLC' });
+  assert.doesNotMatch(JSON.stringify(index), /PRIVATE|office@/);
+  writeFileSync(file, 'unexpected\ncolumn\n');
+  assert.throws(run);
+  const list = async query => (await fetch(`${base}/api/admin/site-audit/prospects?state=IA&${query}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })).json();
+  const defaultList = await list('');
+  assert.equal(defaultList.rows[0].dot, '82000');
+  assert.equal(defaultList.rows[6].formed, null, 'a legal name change invalidates the existing match');
+  const sorted = await list('sort=formation');
+  assert.equal(sorted.filingsImportedAt, index.importedAt);
+  assert.deepEqual(sorted.rows.slice(0, 4).map(r => r.dot), ['82021', '82020', '82000', '82001']);
+  assert.equal(sorted.rows[0].formationSource, 'Iowa Secretary of State');
+  assert.equal(sorted.rows[0].fmcsaAdded, '2024-01-09');
+  const missing = await list('sort=formation&site=missing');
+  assert.equal(missing.rows[1].dot, '82000');
+  store(path, { ...index, importedAt: '2001-01-01T00:00:00Z' });
+  const stale = await list('sort=formation');
+  assert.equal(stale.filingsImportedAt, null);
+  assert.equal(stale.rows[0].formed, null);
+  assert.equal(stale.rows[0].dot, '82000');
+});

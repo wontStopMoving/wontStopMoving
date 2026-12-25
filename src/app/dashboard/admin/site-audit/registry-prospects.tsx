@@ -15,6 +15,7 @@ export function RegistryProspects() {
   const auth = useAuth();
   const [state, setState] = useState('');
   const [noRegistrySite, setNoRegistrySite] = useState(false);
+  const [newestFormations, setNewestFormations] = useState(false);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<RegistryProspectPage | null>(null);
   const [error, setError] = useState('');
@@ -26,11 +27,12 @@ export function RegistryProspects() {
     if (!state) return;
     let current = true;
     const params = new URLSearchParams({ state, page: String(page), site: noRegistrySite ? 'missing' : 'all' });
+    if (newestFormations) params.set('sort', 'formation');
     void apiFetch<RegistryProspectPage>(auth, `/api/admin/site-audit/prospects?${params}`)
       .then(data => { if (current) setResult(data); })
       .catch(err => { if (current) setError(err instanceof Error ? err.message : 'Could not load registry prospects.'); });
     return () => { current = false; };
-  }, [auth, state, noRegistrySite, page, retry]);
+  }, [auth, state, noRegistrySite, newestFormations, page, retry]);
 
   function clearResults() {
     setResult(null);
@@ -54,7 +56,7 @@ export function RegistryProspects() {
     <Card className="print:hidden">
       <CardHeader>
         <CardTitle>Mover outreach prospects</CardTitle>
-        <p className="text-sm text-muted-foreground">Browse likely movers by state, newest FMCSA records first. Check a mover’s state filing from the list where lookup is available.</p>
+        <p className="text-sm text-muted-foreground">Browse likely movers by state. FMCSA dates show when carriers joined the federal registry. State formation dates come from business filings matched by name.</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-4">
@@ -62,6 +64,7 @@ export function RegistryProspects() {
             State
             <select className="rounded-md border bg-background px-3 py-2" value={state} onChange={event => {
               setState(event.target.value);
+              setNewestFormations(false);
               setPage(1);
               clearResults();
             }}>
@@ -81,6 +84,16 @@ export function RegistryProspects() {
             }} />
             No website in mover registry
           </label>
+          {state === 'IA' && (result?.filingsImportedAt || newestFormations) && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={newestFormations} onChange={event => {
+                setNewestFormations(event.target.checked);
+                setPage(1);
+                clearResults();
+              }} />
+              Newest state formations first
+            </label>
+          )}
         </div>
         {error && (
           <div className="flex flex-wrap items-center gap-3">
@@ -93,6 +106,19 @@ export function RegistryProspects() {
         )}
         {state && !result && !error && <p role="status" className="text-sm text-muted-foreground">Loading registry prospects…</p>}
         {result && <p role="status" className="text-sm text-muted-foreground">{result.total.toLocaleString()} matching movers</p>}
+        {result && state === 'IA' && (
+          <p className="text-sm text-muted-foreground">
+            {result.filingsImportedAt ? <>
+              Iowa dates come from the <a className="underline" href="https://data.iowa.gov/catalog/dataset/554" target="_blank" rel="noopener noreferrer">Iowa Secretary of State’s active business list</a> (
+              <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>), matched on {result.filingsImportedAt.slice(0, 10)}. Only unique domestic matches are shown.
+            </> : 'Iowa filing data is unavailable. Showing newest FMCSA records first.'}
+          </p>
+        )}
+        {result && state === 'VA' && (
+          <p className="text-sm text-muted-foreground">
+            Virginia’s historical LLC and corporation records may omit newer filings. Check the current state registry before outreach.
+          </p>
+        )}
         {result && <a className="text-sm underline" href={result.stateRegistryUrl} target="_blank" rel="noopener noreferrer">Search the {state} business registry</a>}
         {!!result?.rows.length && (
           <>
