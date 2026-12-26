@@ -1,20 +1,26 @@
 # Formation dates in Mover outreach prospects
 
-Open **Admin → Site Audit → Mover outreach prospects** and choose a state. The default order uses the date a carrier was added to FMCSA. A formation date comes from a separate state record. Confirm the company’s identity in the linked registry before contacting anyone. A missing registry website means the federal listing lacks a website. A saved audit may still show one.
+In **Admin → Site Audit → Mover outreach prospects**, choose a state. The initial order is when FMCSA added the carrier. To find newer businesses, select **Newest state formations first** and **Only movers with matched formation dates**. Add **No website in mover registry** to focus on missing federal website listings. Saved audits can still contain a website. Verify the company and website before contacting anyone. The list sends no messages.
 
-| Location | What staff can do |
+## Coverage
+
+| Locations | What staff can do |
 | --- | --- |
-| CO, CT, DC, NY, OR, PA, TX | Select **Check state filing**. The site saves the result with the mover’s existing registry information. |
-| VA | Use the same button to check Virginia’s historical [LLC](https://data.virginia.gov/dataset/cdb25eb3-b177-42c6-97e9-be2b170fd778) and [corporation](https://data.virginia.gov/dataset/3c73d9b4-a544-4cd5-a25f-f522d32815f1) tables. Verify current information in [Virginia CIS](https://cis.scc.virginia.gov/EntitySearch/Index). |
-| IA | Dates appear automatically. **Newest state formations first** sorts the entire filtered list before pagination. The import date shows when the match ran. |
-| All 50 states, D.C. and Puerto Rico | A link goes to the jurisdiction’s registry or business services portal. Some require a manual search. |
+| [Alaska](https://www.commerce.alaska.gov/cbp/main/) and [Iowa](https://data.iowa.gov/catalog/dataset/554) | Filter and sort automatic matches from state downloads. Alaska includes eligible companies in good standing. Iowa publishes its active business list monthly under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). |
+| [Colorado](https://data.colorado.gov/d/4ykn-tg5h), [Connecticut](https://data.ct.gov/d/n7gp-d28j), [New York](https://data.ny.gov/d/n9v6-gdp6), [Oregon](https://data.oregon.gov/d/tckn-sxa6) and [Pennsylvania](https://data.pa.gov/d/xvd7-5r2c) | Filter and sort automatic matches for moving-related legal names. Use **Check state filing** for other names. |
+| D.C. and Texas | Use **Check state filing** for individual movers. |
+| Virginia | Check historical [LLC](https://data.virginia.gov/dataset/cdb25eb3-b177-42c6-97e9-be2b170fd778) and [corporation](https://data.virginia.gov/dataset/3c73d9b4-a544-4cd5-a25f-f522d32815f1) tables on demand. Verify current details in [Virginia CIS](https://cis.scc.virginia.gov/EntitySearch/Index). |
+| All 50 states, D.C. and Puerto Rico | Use the registry or agency link to verify current details or research a missing date. |
 
-Virginia and Iowa require a unique legal name match, including the entity suffix. A DBA alone is insufficient. The site omits foreign registrations, unknown dates and future dates. The absence of a match says nothing about whether a company exists. No messages are sent by these lookups.
+The filters and count use the automatic matches across the entire list before pagination. Individual checks are stored separately and only displayed for the current page. They do not change automatic rankings. Ties and unknown dates retain FMCSA order.
 
-## Iowa refresh
+Automatic matching requires one domestic filing and one carrier with the same normalized legal name, including its entity suffix. The importer rejects ambiguous names, foreign registrations, known placeholder dates and invalid or future dates. Alaska excludes name reservations and trade names. The five open-data queries use general moving terms, so a DBA or an unrelated legal name can be missed. The state receives no prospect list. A name match alone cannot establish identity or current status.
 
-The existing Registry import workflow reads the [Iowa Secretary of State’s monthly active business list](https://data.iowa.gov/catalog/dataset/554) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) after a census refresh. It matches the state file to Iowa household-goods carriers. Only the DOT number, normalized legal name, domestic effective date and import timestamp go to the private file `registry/v1/import/filings/IA.json.gz`. The runner discards the raw files.
+## Refresh and recovery
 
-To rebuild only this file, run **Registry import** on main with **Refresh only Iowa formation dates using the existing census** checked. Leave **Import now** unchecked. Check the job’s match count and the date on the Iowa list. A missing or unreadable index, or one at least 45 days old, falls back to FMCSA order. After a failed download, review the source and job log before retrying. A failed download or extraction leaves the prior file intact.
+The existing **Registry import** workflow refreshes filings after a census import. For a standalone run on main, check **Refresh only state formation dates using the existing census** and leave **Import now** unchecked. This skips the national census. No changes to access rules or credentials are needed.
 
-If dates are attributed to the wrong companies, revert the release through a pull request and verify the previous admin page. The older app ignores the index. No change to access rules, contacts, or customer data is needed.
+- The job downloads Alaska and Iowa CSVs into temporary storage and discards them after processing. The other portals return only the legal name, company identifier, date and classification fields. Oregon and Pennsylvania group rows to collapse duplicate entries for different officers.
+- Each private `registry/v1/import/filings/{ST}.json.gz` file contains the import timestamp and only the DOT number, normalized legal name and formation date for each match. Compare the per-state counts in the job log with the previous run. Check the source, date, filters and individual lookup in Site Audit.
+- A failed state import leaves its previous file in place. The job attempts other states and reports failure. Check download size, column names, the minimum row count and the 50,000-row limit before retrying. A missing, unreadable or 45-day-old file falls back to FMCSA order. Other states keep their own files.
+- If dates are attributed to the wrong business, stop using affected matches and revert the release through a pull request. The previous release still reads the Iowa format and ignores new state files. Verify the dashboard and anonymous access checks after rollback.
