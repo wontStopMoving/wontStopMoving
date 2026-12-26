@@ -2873,6 +2873,10 @@ test('Iowa joins only unique domestic legal names and sorts across pages without
   assert.equal(defaultList.rows[6].formed, null, 'a legal name change invalidates the existing match');
   const sorted = await list('sort=formation');
   assert.equal(sorted.filingsImportedAt, index.importedAt);
+  assert.equal(sorted.matchedFormations, 3);
+  const matched = await list('sort=formation&filings=matched&site=missing');
+  assert.equal(matched.total, 2);
+  assert.deepEqual(matched.rows.map(r => r.dot), ['82021', '82000']);
   assert.deepEqual(sorted.rows.slice(0, 4).map(r => r.dot), ['82021', '82020', '82000', '82001']);
   assert.equal(sorted.rows[0].formationSource, 'Iowa Secretary of State');
   assert.equal(sorted.rows[0].fmcsaAdded, '2024-01-09');
@@ -2883,4 +2887,81 @@ test('Iowa joins only unique domestic legal names and sorts across pages without
   assert.equal(stale.filingsImportedAt, null);
   assert.equal(stale.rows[0].formed, null);
   assert.equal(stale.rows[0].dot, '82000');
+});
+
+test('Alaska imports only local companies in good standing, with no agents, trade names or duplicate dates', async () => {
+  const { mkdirSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const { gunzipSync } = await import('node:zlib');
+  const dir = process.env.REGISTRY_LOCAL_DIR;
+  const raw = Array.from({length: 7}, (_, i) => census({
+    phy_state: 'AK', legal_name: `Fixture ${i} LLC`, dot_number: String(83000 + i),
+  }));
+  mkdirSync(join(dir, 'import/movers'), { recursive: true });
+  writeFileSync(join(dir, 'import/movers/AK.json.gz'), gzipSync(JSON.stringify(raw)));
+  writeFileSync(join(dir, 'AK.json.gz'), gzipSync(JSON.stringify(raw.map(r => ({ ...toMover(r, undefined, () => null), likelyMover: true })))));
+  const file = join(dir, 'alaska.csv');
+  const run = () => execFileSync(process.execPath, ['scripts/registry-import.mjs', 'filings', '--state', 'AK', '--filings', file, '--out', dir], { stdio: 'pipe' });
+  writeFileSync(file, [
+    '"CORPTYPE","ENTITYNUMBER","LEGALNAME","ASSUMEDNAME","STATUS","AKFORMEDDATE","HOMESTATE","HOMECOUNTRY","REGISTEREDAGENT"',
+    ...[0,1,2,3,4,5,5,6].map((i, n) =>
+      `"${i === 2 ? 'Business Name Registration' : 'Limited Liability Company'}","${n+1}","Fixture ${i}, LLC","PRIVATE","${i === 3 ? 'Non-Compliant' : 'Good Standing'}","${i === 4 ? '2/30/2024' : '1/2/2024'}","${i === 1 ? 'OREGON' : 'ALASKA'}","${i === 6 ? 'CANADA' : 'UNITED STATES'}","PRIVATE"`),
+  ].join('\r\n'));
+  run();
+  const path = join(dir, 'import/filings/AK.json.gz');
+  const index = JSON.parse(gunzipSync(readFileSync(path)));
+  assert.deepEqual(index.dates, { 83000: { name: 'FIXTURE 0 LLC', formed: '2024-01-02' } });
+  assert.doesNotMatch(JSON.stringify(index), /PRIVATE/);
+  const list = async () => (await fetch(`${base}/api/admin/site-audit/prospects?state=AK&filings=matched&sort=formation`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })).json();
+  const visible = await list();
+  assert.equal(visible.total, 1);
+  assert.equal(visible.matchedFormations, 1);
+  assert.equal(visible.rows[0].formed, '2024-01-02');
+  assert.match(visible.rows[0].formationSource, /Alaska/);
+  assert.equal(visible.formationLookupAvailable, false);
+  writeFileSync(file, 'CORPTYPE\nBroken');
+  assert.throws(run);
+  assert.deepEqual(JSON.parse(gunzipSync(readFileSync(path))), index);
+  writeFileSync(path, 'corrupt');
+  const fallback = await list();
+  assert.equal(fallback.filingsImportedAt, null);
+  assert.equal(fallback.total, 7);
+});
+
+test('state portal imports use only projected fields, guard against truncation, and reject foreign or ambiguous names', async () => {
+  const { matchFilings, publicFilings } = await import('../scripts/registry-filings.mjs');
+  const scenarios = {
+    CO: { entityname: 'name', entityid: 'id', entityformdate: 'date', jurisdictonofformation: 'CO', entitystatus: 'Good Standing' },
+    CT: { name: 'name', id: 'id', date_registration: 'date', citizenship: 'Domestic', status: 'Active' },
+    NY: { current_entity_name: 'name', dos_id: 'id', initial_dos_filing_date: 'date', jurisdiction: 'New York', entity_type: 'DOMESTIC BUSINESS CORPORATION' },
+    OR: { business_name: 'name', registry_number: 'id', registry_date: 'date', jurisdiction: 'OR', entity_type: 'DOMESTIC BUSINESS CORPORATION' },
+    PA: { business_name: 'name', filing_number: 'id', creationdate: 'date', typeofbusinessregistration: 'Domestic Business Corporation' },
+  };
+  for (const [state, template] of Object.entries(scenarios)) {
+    const [name, id, date, type, status] = Object.keys(template);
+    const movers = Array.from({ length: 8 }, (_, i) => ({ legal_name: `Private Fixture Moving ${i} Inc`, dot_number: String(87300 + i), phy_state: state }));
+    const row = i => ({ ...template, [name]: `Private Fixture Moving ${i}, Inc.`, [id]: String(i+1), [date]: '2025-09-08T14:30:20.000' });
+    const rows = [row(0), { ...row(1), [type]: 'Foreign' }, row(2), { ...row(2), [id]: '999' },
+      { ...row(3), [date]: '0001-01-01T00:00:00.000' }, { ...row(4), [date]: '1753-01-01T00:00:00.000' },
+      { ...row(5), [date]: '2999-01-01T00:00:00.000' }, { ...row(6), [status || type]: 'Dissolved' }, { ...row(7), [id]: '' }];
+    const dates = await matchFilings(state, movers, rows);
+    assert.deepEqual(dates, { 87300: { name: 'PRIVATE FIXTURE MOVING 0 INC', formed: '2025-09-08' } });
+    const response = items => async input => {
+      const url = new URL(input);
+      assert.equal(url.protocol, 'https:');
+      assert.equal(url.searchParams.get('$select'), Object.keys(template).join(','));
+      assert.doesNotMatch(url.toString(), /private|fixture|agent|address|phone|email/i);
+      assert.equal(url.searchParams.has('$group'), ['OR','PA'].includes(state));
+      return { ok: true, json: async () => items };
+    };
+    const batch = Array(15000).fill(template);
+    assert.equal((await publicFilings(state, response(batch))).length, batch.length);
+    await assert.rejects(publicFilings(state, response(rows)), /Unexpected/);
+    await assert.rejects(publicFilings(state, response(Array(50000).fill(template))), /Unexpected/);
+    await assert.rejects(publicFilings(state, response(Array(15000).fill({ name: 'Changed schema' }))), /Unexpected/);
+    await assert.rejects(publicFilings(state, async () => ({ok: false, status: 503})), /503/);
+  }
+  await assert.rejects(publicFilings('../other'), /Unsupported/);
 });

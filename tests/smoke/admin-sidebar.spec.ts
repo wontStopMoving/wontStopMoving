@@ -425,7 +425,7 @@ test('admin sees Iowa formations and can return to Virginia manual checks @mobil
     const sorted = params.get('sort') === 'formation';
     return route.fulfill({ json: {
       page: 1, pages: 1, total: 1, formationLookupAvailable: !iowa,
-      filingsImportedAt: iowa ? '2026-10-01T00:00:00Z' : null,
+      filingsImportedAt: iowa ? '2026-10-01T00:00:00Z' : null, matchedFormations: iowa ? 1 : 0,
       stateRegistryUrl: iowa ? 'https://sos.iowa.gov/search/business/search.aspx' : 'https://cis.scc.virginia.gov/EntitySearch/Index',
       rows: [{ dot: '8865501', name: sorted ? 'Newest formation' : 'Fixture Moving', city: iowa ? 'Ames' : 'Reston',
         fmcsaAdded: '2026-09-01', formed: iowa ? '2026-06-01' : null, formationSource: iowa ? 'Iowa Secretary of State' : null,
@@ -443,4 +443,33 @@ test('admin sees Iowa formations and can return to Virginia manual checks @mobil
   await expect(page.getByText(/Virginia’s historical/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check state filing for Fixture Moving' })).toBeVisible();
   await expect(sort).toHaveCount(0);
+});
+
+test('admin combines website and automatic filing filters, then switches to individual checks @mobile', async ({ page }) => {
+  await signInPortal(page, 'admin');
+  await page.route('**/api/admin/site-audit/prospects?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const state = params.get('state');
+    const alaska = state === 'AK';
+    const filtered = params.get('filings') === 'matched' && params.get('sort') === 'formation' && params.get('site') === 'missing';
+    const name = filtered ? 'Filtered mover' : 'Fixture mover';
+    return route.fulfill({ json: {
+      page: 1, pages: 1, total: 1, formationLookupAvailable: !alaska, matchedFormations: alaska ? 1 : 0,
+      filingsImportedAt: alaska ? '2026-10-01T00:00:00Z' : null, stateRegistryUrl: 'https://example.com/',
+      rows: [{ dot: '8899901', name, city: alaska ? 'Juneau' : 'Denver', fmcsaAdded: '2026-09-01',
+        formed: alaska ? '2025-10-21' : null, formationSource: alaska ? 'Alaska' : null, website: null, audit: null }],
+    } });
+  });
+  await page.goto('/dashboard/admin/site-audit');
+  const state = page.getByRole('combobox', { name: 'State', exact: true });
+  await state.selectOption('AK');
+  await expect(page.getByRole('link', { name: /Alaska Division/ })).toHaveAttribute('href', 'https://www.commerce.alaska.gov/cbp/main/');
+  await page.getByLabel('Newest state formations first').check();
+  await page.getByLabel('Only movers with matched formation dates').check();
+  await page.getByLabel('No website in mover registry').check();
+  await expect(page.getByRole('row').filter({ hasText: 'Filtered mover' })).toContainText('2025-10-21');
+  await state.selectOption('CO');
+  await expect(page.getByText(/State filing data is unavailable/)).toBeVisible();
+  await expect(page.getByLabel('Only movers with matched formation dates')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Check state filing for Fixture mover' })).toBeVisible();
 });

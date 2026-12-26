@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       filings_only:
-        description: Refresh only Iowa formation dates using the existing census
+        description: Refresh only state formation dates using the existing census
         type: boolean
         default: false
       force:
@@ -107,6 +107,36 @@ jobs:
             --census "$RUNNER_TEMP/dot/census.csv" --authority "$RUNNER_TEMP/dot/authority.csv" \
             --source-updated "${SOURCE_UPDATED:-}" "${DICT[@]}"
 
+      # Each state has a separate private file. Try every source even if one
+      # fails, then report any failure so it is visible on the workflow run.
+      - name: Match domestic formations from state open data
+        id: portals
+        if: steps.check.outputs.due == 'true' || inputs.filings_only
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          failed=0
+          for state in CO CT NY OR PA; do
+            node scripts/registry-import.mjs filings --state "$state" || failed=1
+          done
+          exit "$failed"
+
+      - name: Match Alaska domestic formations to Alaska movers
+        id: alaska
+        if: steps.check.outputs.due == 'true' || inputs.filings_only
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          csv="$RUNNER_TEMP/alaska.csv"
+          trap 'rm -f "$csv"' EXIT
+          (ulimit -f 131072; curl -fsSL --compressed --max-time 1200 --retry 1 --max-filesize 120000000 \
+            'https://www.commerce.alaska.gov/cbp/main/dbDownload/CorporationsDownload' -o "$csv")
+          if [ "$(wc -l < "$csv")" -lt 80000 ]; then
+            echo "::error::Alaska export is unexpectedly small."
+            exit 1
+          fi
+          node scripts/registry-import.mjs filings --state AK --filings "$csv"
+
       # Iowa publishes a monthly archive, not a per-company API. Join it once
       # after a census refresh so no admin request has to download the archive.
       - name: Match Iowa domestic formations to Iowa movers
@@ -125,4 +155,10 @@ jobs:
             echo "::error::Iowa archive is unexpectedly small."
             exit 1
           fi
-          node scripts/registry-import.mjs iowa --filings "$csv"
+          node scripts/registry-import.mjs filings --state IA --filings "$csv"
+
+      - name: Report incomplete filing refresh
+        if: steps.portals.outcome == 'failure' || steps.alaska.outcome == 'failure'
+        run: |
+          echo "::error::One or more state imports failed. Review the individual state logs."
+          exit 1

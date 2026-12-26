@@ -3,8 +3,8 @@ import { filterMovers, sortMovers, US_STATES } from '@/lib/registry';
 import { errorResponse, HttpError, requireRole } from '@/lib/server/auth';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { enrichmentFor } from '@/lib/server/registry-enrich';
-import { legalNameKey } from '@/lib/state-filings';
-import { loadIowaFilings, loadState } from '@/lib/server/registry-store';
+import { FILING_SOURCES, filingDate, legalNameKey } from '@/lib/state-filings';
+import { loadStateFilings, loadState } from '@/lib/server/registry-store';
 import { matchedFormation, SOS_FREE_STATES, sosSearchUrl } from '@/lib/server/sos';
 import { docIdForAudit } from '@/lib/server/site-audit-store';
 
@@ -29,6 +29,7 @@ export interface RegistryProspectPage {
   formationLookupAvailable: boolean;
   stateRegistryUrl: string;
   filingsImportedAt: string | null;
+  matchedFormations: number;
 }
 
 export async function GET(req: Request) {
@@ -42,14 +43,18 @@ export async function GET(req: Request) {
     if (!Number.isSafeInteger(requestedPage) || requestedPage < 1) throw new HttpError(400, 'Invalid page.');
 
     // Filter by the registry listing. A saved audit or later enrichment may still have a website.
-    const movers = sortMovers(filterMovers(await loadState(state), { states: [state], noSite: params.get('site') === 'missing' }), 'newest');
-    const index = state === 'IA' ? await loadIowaFilings().catch(() => null) : null;
+    let movers = sortMovers(filterMovers(await loadState(state), { states: [state], noSite: params.get('site') === 'missing' }), 'newest');
+    const source = FILING_SOURCES[state];
+    const index = source ? await loadStateFilings(state).catch(() => null) : null;
     const dates = new Map<string, string>();
     if (index) {
       for (const mover of movers) {
         const filing = index.dates[mover.dot];
-        if (filing && filing.name === legalNameKey(mover.name)) dates.set(mover.dot, filing.formed);
+        if (filing?.name === legalNameKey(mover.name) && typeof filing.formed === 'string' && filingDate(filing.formed)) {
+          dates.set(mover.dot, filing.formed);
+        }
       }
+      if (params.get('filings') === 'matched') movers = movers.filter(mover => dates.has(mover.dot));
       // Sort before pagination. Ties and unknown dates keep the FMCSA order.
       if (params.get('sort') === 'formation') {
         movers.sort((a, b) => (dates.get(b.dot) || '').localeCompare(dates.get(a.dot) || ''));
@@ -64,8 +69,8 @@ export async function GET(req: Request) {
       const extra = enrichment.get(mover.dot);
       const website = extra?.site || mover.site;
       const formed = dates.get(mover.dot) || null;
-      const filing = state === 'IA'
-        ? { formed, formationSource: formed ? 'Iowa Secretary of State' : null }
+      const filing = formed && source
+        ? { formed, formationSource: source.name }
         : matchedFormation(mover, extra?.sos);
       return {
         mover, website, ...filing,
@@ -98,7 +103,10 @@ export async function GET(req: Request) {
       };
     });
 
-    return NextResponse.json({ rows, page, pages, total, filingsImportedAt: index?.importedAt ?? null, formationLookupAvailable: SOS_FREE_STATES.includes(state), stateRegistryUrl: sosSearchUrl(state) } satisfies RegistryProspectPage, {
+    return NextResponse.json({
+      rows, page, pages, total, filingsImportedAt: index?.importedAt ?? null, matchedFormations: dates.size,
+      formationLookupAvailable: SOS_FREE_STATES.includes(state), stateRegistryUrl: sosSearchUrl(state),
+    } satisfies RegistryProspectPage, {
       headers: { 'Cache-Control': 'private, no-store' },
     });
   } catch (error) {
