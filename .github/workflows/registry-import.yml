@@ -64,6 +64,8 @@ jobs:
         run: node scripts/registry-import.mjs check
 
       - name: Download the census, authority and data dictionary
+        env:
+          USE_DOT_TOKEN: ${{ vars.REGISTRY_USE_SODA_TOKEN == 'true' }}
         if: steps.check.outputs.due == 'true'
         run: |
           set -euo pipefail
@@ -77,12 +79,53 @@ jobs:
           ' "$RUNNER_TEMP/dot/meta.json"
           # The bulk CSV export streams at ~100 KB/s (about 6 hours for 2 GB), so page through the
           # open-data API instead (~50k rows in a few seconds), asking only for the rows the importer keeps.
+          # Opt in only after the importer has access to this one secret.
+          # Use the existing Google identity. Never persist the token or pass it in argv.
+          set +x
+          dot_token=''
+          if [[ "$USE_DOT_TOKEN" == true ]]; then
+            dot_token="$(node --input-type=module <<'NODE'
+          import { GoogleAuth } from 'google-auth-library';
+          try {
+            const auth = new GoogleAuth({scopes: ['https://www.googleapis.com/auth/cloud-platform']});
+            const client = await auth.getClient();
+            const {data} = await client.request({
+              url: 'https://secretmanager.googleapis.com/v1/projects/studio-6652665935-1850d/secrets/SODA_APP_TOKEN/versions/latest:access',
+              timeout: 15000,
+            });
+            const token = Buffer.from(data.payload.data, 'base64').toString('utf8').trim();
+            if (!/^[A-Za-z0-9_-]{16,100}$/.test(token)) throw new Error();
+            process.stdout.write(token);
+          } catch {
+            console.error('Cannot load the DOT application token. Check registry importer secret access.');
+            process.exitCode = 1;
+          }
+          NODE
+            )"
+            [[ -n "$dot_token" ]] || exit 1
+            printf '::add-mask::%s\n' "$dot_token"
+            echo 'DOT token loaded from Secret Manager for the two data feeds.'
+          fi
+          # Only send the header on the two DOT data requests. Do not follow redirects.
+          dot_header() {
+            if [[ -n "$dot_token" ]]; then printf 'X-App-Token: %s\n' "$dot_token"; fi
+          }
           paged() { # paged <dataset> <where> <out.csv>
             local offset=0 page="$RUNNER_TEMP/dot/page.csv" lines
             while :; do
-              curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors -G "https://data.transportation.gov/resource/$1.csv" \
+              # curl honors Retry-After and backs off exponentially on 429 and 5xx.
+              dot_header | curl -q -fsSL --max-redirs 0 --header @- --connect-timeout 30 --max-time 300 \
+                --retry 9 --retry-max-time 600 --retry-connrefused -G "https://data.transportation.gov/resource/$1.csv" \
                 --data-urlencode "\$where=$2" --data-urlencode '$order=:id' \
                 --data-urlencode "\$limit=$PAGE" --data-urlencode "\$offset=$offset" -o "$page"
+              if ! head -n 1 "$page" | grep -Ei '(^|,)"?dot_number"?(,|$)' >/dev/null; then
+                echo "::error::Unexpected DOT CSV header for $1. Keeping the existing registry."
+                exit 1
+              fi
+              if [[ "$offset" = 0 && $(wc -l < "$page") -lt 2 ]]; then
+                echo "::error::Empty DOT export for $1. Keeping the existing registry."
+                exit 1
+              fi
               if [ "$offset" = 0 ]; then cp "$page" "$3"; else tail -n +2 "$page" >> "$3"; fi
               lines=$(($(wc -l < "$page") - 1))
               echo "$1: $((offset + lines)) rows"
@@ -92,6 +135,7 @@ jobs:
           }
           paged az4n-8mr2 "status_code='A'" "$RUNNER_TEMP/dot/census.csv"
           paged 6eyk-hxee "hhg_chk='Y' OR common_stat='A' OR broker_stat='A'" "$RUNNER_TEMP/dot/authority.csv"
+          unset dot_token
           ls -la "$RUNNER_TEMP/dot"
 
       - name: Download the data dictionary
