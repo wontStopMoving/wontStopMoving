@@ -7,6 +7,7 @@ import { stripe } from '@/lib/stripe';
 import { adminDb } from './firebase-admin';
 import { HttpError, requireStripe, stripeConfigured } from './auth';
 import { moneyOperation } from './money-operation';
+import { payoutAccount } from './payout-account';
 import { REVIEW_REFUND_CENTS, tipShareCents } from '../mover-cart';
 
 /** The platform funds this refund; no transfer reversal and no change to the mover's allocation. */
@@ -77,8 +78,9 @@ export async function createTipCheckout(uid: string, email: string | undefined, 
   const providerId = job.payeeProviderId || job.providerIds?.[0];
   if (!providerId) throw new HttpError(409, 'This move has no assigned provider to tip.');
   const provider = (await db.doc(`providers/${providerId}`).get()).data();
-  const accountId = job.payoutAccountId || provider?.stripeAccountId;
+  const accountId = await payoutAccount(jobId, job, { id: providerId, accountId: provider?.stripeAccountId });
   requireStripe();
+  if (!accountId) throw new HttpError(409, 'Your mover must finish their payment setup to receive a tip.');
   const current = await stripe.v2.core.accounts.retrieve(accountId, { include: ['configuration.recipient'] });
   if (current.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status !== 'active') throw new HttpError(409, 'Your mover must finish their payment setup to receive a tip.');
   const tip = await db.runTransaction(async tx => {

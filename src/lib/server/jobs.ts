@@ -15,6 +15,7 @@ import { confirmTipCheckout } from './move-benefits';
 import { moneyOperation } from './money-operation';
 import { sendGuestPasswordEmail } from './guest-account';
 import { payExtraCharges } from './extra-hours';
+import { payoutAccount } from './payout-account';
 import { formatMoveDate, moveDayBegun } from '@/lib/move-details';
 
 /**
@@ -283,6 +284,7 @@ export async function completeJobWithCode(params: {
     if (data.status === "completed" || data.status === "cancelled") {
       throw new HttpError(409, `This job is already ${data.status}.`);
     }
+    if (!providerIds[0]) throw new HttpError(409, "Assign a mover first. There is nobody to pay yet.");
     // Before the code itself, so an early try uses up no attempt and doesn't say whether the code is right.
     if (!isAdmin && !moveDayBegun(data.moveDate)) {
       throw new HttpError(409, `The payment code works from the move date on: ${formatMoveDate(data.moveDate)}. If the move was done earlier, contact support to correct the date.`);
@@ -364,9 +366,9 @@ export async function releaseJobByAdmin(params: { jobId: string; providerId: str
     const payeeUid = Array.isArray(data.providerIds) ? data.providerIds[0] : undefined;
     if (!payeeUid) throw new HttpError(409, "Assign a mover first. There is nobody to pay yet.");
     if (payeeUid !== providerId) throw new HttpError(409, "Another mover is assigned now. Check who gets the payment and try again.");
-    // The booking can store the account to pay. It has to be this mover's.
-    const payee = (await tx.get(db.doc(`providers/${payeeUid}`))).data();
-    if (data.payoutAccountId && data.payoutAccountId !== payee?.stripeAccountId) {
+    // An account fixed at checkout for this mover has to be the one they still use.
+    const ownAccount = (await tx.get(db.doc(`providers/${payeeUid}`))).data()?.stripeAccountId;
+    if (await payoutAccount(jobId, data, { id: payeeUid, accountId: ownAccount }, ref => tx.get(ref)) !== ownAccount) {
       throw new HttpError(409, "This booking's payout is set to a different Stripe account than the assigned mover's. Correct that before releasing it.");
     }
     tx.update(jobRef, { ...releasedJob(uid, payeeUid), releasedByAdmin: true });
@@ -378,25 +380,26 @@ export async function releaseJobByAdmin(params: { jobId: string; providerId: str
 export async function payoutCompletedJob(jobId: string): Promise<CompletionResult> {
   const db = adminDb(), jobRef = db.doc(`jobs/${jobId}`), data = (await jobRef.get()).data();
   if (!data || data.status !== 'completed' || data.paymentStatus !== 'paid' || data.paymentHold || !data.releaseConfirmedAt) throw new HttpError(409, 'This move needs payment review before payout.');
+  const payeeUid = data.payeeProviderId;
+  const provider = payeeUid ? await db.doc(`providers/${payeeUid}`).get() : null;
+  const accountId = provider?.data()?.stripeAccountId as string | undefined;
+  const destination = payeeUid ? await payoutAccount(jobId, data, { id: payeeUid, accountId }) : undefined;
   if (data.payoutTransferId) {
     // Extra hours accepted on this job are paid from their own charges (#153).
-    if (Array.isArray(data.extraCharges) && data.extraCharges.length && data.payoutAccountId) await payExtraCharges(jobId, data.payoutAccountId);
+    if (Array.isArray(data.extraCharges) && data.extraCharges.length && destination) await payExtraCharges(jobId, destination);
     return { payoutStatus: 'paid', transferId: data.payoutTransferId };
   }
   let transferId: string | null = null;
   try {
-    const payeeUid = data.payeeProviderId;
-    const provider = payeeUid ? await db.doc(`providers/${payeeUid}`).get() : null;
-    const accountId = provider?.data()?.stripeAccountId as string | undefined;
     // Extra hours (#153) are charged and paid out separately from their own charges,
     // so the base payout comes only from the original booking payment.
     const extraCents = Array.isArray(data.extraCharges) ? data.extraCharges.reduce((sum: number, c: { cents?: number }) => sum + Number(c.cents || 0), 0) : 0;
     const cents = data.providerPayoutCents ?? Math.round((Math.round((Number(data.amountPaid || 0) + Number(data.creditApplied || 0)) * 100) - extraCents) * PROVIDER_SHARE);
-    if (accountId?.startsWith("acct_") && provider?.data()?.stripeOnboardingComplete && cents > 0) {
+    if (destination && accountId?.startsWith("acct_") && provider?.data()?.stripeOnboardingComplete && cents > 0) {
       const transfer = await moneyOperation(db, `payout-${jobId}`, {
           amount: cents,
           currency: "usd",
-          destination: data.payoutAccountId || accountId,
+          destination,
           description: `85% payout for job ${jobId}`,
           metadata: { jobId, providerId: payeeUid },
         }, async (request, key) => {
@@ -415,7 +418,7 @@ export async function payoutCompletedJob(jobId: string): Promise<CompletionResul
           return stripe.transfers.create({ ...request, ...(!(data.creditApplied > 0) && charge ? { source_transaction: charge.id } : {}) } as unknown as Stripe.TransferCreateParams, { idempotencyKey: key });
         });
       transferId = transfer.id;
-      if (Array.isArray(data.extraCharges) && data.extraCharges.length) await payExtraCharges(jobId, data.payoutAccountId || accountId);
+      if (Array.isArray(data.extraCharges) && data.extraCharges.length) await payExtraCharges(jobId, destination);
     }
   } catch {
     console.error(`Payout for job ${jobId} needs manual review.`);

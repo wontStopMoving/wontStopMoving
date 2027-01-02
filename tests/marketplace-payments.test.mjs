@@ -37,7 +37,7 @@ function load(file, mocks) {
   const source = readFileSync(file instanceof URL ? file : new URL(`../src/lib/server/${file}.ts`, import.meta.url), 'utf8');
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const loaded = { exports: {} };
-  runInThisContext(`(function(require,module,exports){${output}\n})`)(id => id in mocks ? mocks[id] : id==='./rewards' ? rewardService() : ['../rewards','@/lib/rewards'].includes(id) ? rewardsShared : ['../business-contact','@/lib/business-contact'].includes(id) ? contact : id==='../sms-consent' ? consentShared : id==='@/lib/move-details' ? moveDetails : id==='./sms-consent' ? load('sms-consent',{'./firebase-admin':{adminDb:()=>db},'./auth':authMock}) : id.startsWith('.') || id.startsWith('@/') ? (() => { throw new Error(`Unmocked dependency ${id}`); })() : require(id), loaded, loaded.exports);
+  runInThisContext(`(function(require,module,exports){${output}\n})`)(id => id in mocks ? mocks[id] : id==='./rewards' ? rewardService() : id==='./payout-account' ? load('payout-account',{'./firebase-admin':{adminDb:()=>db}}) : ['../rewards','@/lib/rewards'].includes(id) ? rewardsShared : ['../business-contact','@/lib/business-contact'].includes(id) ? contact : id==='../sms-consent' ? consentShared : id==='@/lib/move-details' ? moveDetails : id==='./sms-consent' ? load('sms-consent',{'./firebase-admin':{adminDb:()=>db},'./auth':authMock}) : id.startsWith('.') || id.startsWith('@/') ? (() => { throw new Error(`Unmocked dependency ${id}`); })() : require(id), loaded, loaded.exports);
   return loaded.exports;
 }
 const authMock = { HttpError, isId: value => typeof value === 'string' && /^[\w-]+$/.test(value), stripeConfigured: () => true, requireStripe: () => {} };
@@ -806,5 +806,122 @@ test('the website audit shows visitors only messages written for them', async ()
     response = await scan();
     assert.equal(response.status, 500);
     assert.doesNotMatch(JSON.stringify(await response.json()), /ENOENT|secret/);
+  }
+});
+
+// The server modules as they work together, with the stand-in for Stripe.
+function payoutServices(stripe) {
+  const common={'./firebase-admin':{adminDb:()=>db},'./auth':authMock,'./notifications':{enqueueEmail:async()=>{},queueJobEmails:async()=>{},notifyPaidJob:async()=>{},notifyCompletedJobTexts:async()=>{}},'@/lib/stripe':{stripe},'./money-operation':{moneyOperation}};
+  const orders=load('mover-orders',common), extra=load('extra-hours',{...common,'../mover-cart':{providerShareCents}});
+  return { orders, assignments:load('assignments',{...common,'@/lib/job-activity':{AGENT_JOB_ROLES:{}}}),
+    jobs:load('jobs',{...common,'./shop':{},'./routing':{},'./referrals':{},'./rewards':{...rewardService(),grantMoveCredit:async()=>{}},'./mover-orders':orders,'./move-benefits':{},'./guest-account':{},'./extra-hours':extra}) };
+}
+const transfersFor=(stripe,jobId)=>[...stripe.transfersMade.values()].filter(item=>item.params.metadata.jobId===jobId).map(item=>[item.params.amount,item.params.destination]);
+const extraCharge=id=>({requestId:`${id}-request`,paymentIntentId:`pi_${id}_extra`,chargeId:`ch_${id}_extra`,cents:4500,providerCents:providerShareCents(4500),hours:1,at:1});
+
+test('payout, extra hours and tip go to the mover who is paid, or to the account fixed at checkout for the booked one', async () => {
+  const stripe=fakeStripe(), {orders,assignments,jobs}=payoutServices(stripe), tips=benefits(stripe);
+  const customer='money-follow-customer', booked='money-follow-booked', other='money-follow-other', unready='money-follow-unready';
+  for (const uid of [booked,other]) await db.doc(`providers/${uid}`).set({status:'approved',stripeAccountId:`acct_${uid}`,stripeOnboardingComplete:true});
+  await db.doc(`providers/${unready}`).set({status:'approved'});
+  const names=['added-first','removed-first','both','customer','admin','same','same-admin','returned','unready'], id=name=>`money-follow-${name}`;
+  const items=names.map(name=>({jobId:id(name),providerId:booked,providerName:'Booked crew',totalCents:9000,providerPayoutCents:7650,hourlyRate:45,payoutAccountId:`acct_${booked}`,moveDate:'2026-12-15',service:'loading',preferredStartTime:'morning',pickupAddress:'Synthetic pickup',dropoffAddress:'Synthetic dropoff',hours:2}));
+  await db.doc('moverOrders/money-follow-order').set({customerId:customer,checkoutSessionId:'cs_money_follow',totalCents:9000*items.length,items,paymentStatus:'pending',termsAcceptance:{accepted:true}});
+  await orders.confirmMoverOrder({id:'cs_money_follow',payment_status:'paid',currency:'usd',amount_total:9000*items.length,payment_intent:'pi_money_follow',metadata:{flow:'mover_cart',orderId:'money-follow-order',customerId:customer}});
+  for (const name of names) await db.doc(`jobs/${id(name)}`).update({extraCharges:[extraCharge(id(name))],reviewed:true});
+  const change=(name,assigneeId,remove=false)=>assignments.setAssignment({jobId:id(name),kind:'provider',assigneeId,remove,actor:{uid:'money-admin',name:'Admin',role:'admin'}});
+  const byCode=async (name,uid)=>jobs.completeJobWithCode({jobId:id(name),code:(await db.doc(`jobSecrets/${id(name)}`).get()).data().releaseCode,uid,isAdmin:false});
+  const byAdmin=(name,providerId)=>jobs.releaseJobByAdmin({jobId:id(name),providerId,uid:'money-admin'});
+  const paidOnce=async (name,uid)=>{
+    await jobs.payoutCompletedJob(id(name));
+    assert.deepEqual(transfersFor(stripe,id(name)),[[7650,`acct_${uid}`],[3825,`acct_${uid}`]],name);
+    const job=(await db.doc(`jobs/${id(name)}`).get()).data();
+    assert.deepEqual([job.payeeProviderId,job.payoutStatus,job.extraPayoutStatus],[uid,'paid','paid'],name);
+    await tips.createTipCheckout(customer,undefined,id(name),2000,'https://wontstopmoving.com');
+    assert.equal((await db.doc(`moveTips/${id(name)}`).get()).data().accountId,`acct_${uid}`,name);
+  };
+
+  // Another mover takes over: in either order, or while the first one is still on the job.
+  await change('added-first',other); await change('added-first',booked,true); await byCode('added-first',other); await paidOnce('added-first',other);
+  await change('removed-first',booked,true); await change('removed-first',other); await byCode('removed-first',other); await paidOnce('removed-first',other);
+  await change('both',other); await byCode('both',other); await paidOnce('both',other);
+  await change('customer',booked,true); await change('customer',other); await jobs.releaseJobByCustomer({jobId:id('customer'),uid:customer}); await paidOnce('customer',other);
+  await change('admin',booked,true); await change('admin',other); await byAdmin('admin',other); await paidOnce('admin',other);
+
+  // A mover without a Stripe setup is never paid through the previous one.
+  await change('unready',booked,true); await change('unready',unready);
+  assert.equal((await byCode('unready',unready)).payoutStatus,'needs_manual_payout');
+  assert.deepEqual(transfersFor(stripe,id('unready')),[]);
+  await assert.rejects(()=>tips.createTipCheckout(customer,undefined,id('unready'),2000,'https://wontstopmoving.com'),{status:409});
+
+  // The booked mover keeps the account fixed at checkout, also after being taken off and put back.
+  await change('returned',booked,true); await change('returned',booked);
+  await db.doc(`providers/${booked}`).update({stripeAccountId:'acct_money-follow-later'});
+  await byCode('same',booked); await paidOnce('same',booked);
+  await byCode('returned',booked); await paidOnce('returned',booked);
+  // An admin release still stops when that account is not the mover's own any more.
+  await assert.rejects(()=>byAdmin('same-admin',booked),/different Stripe account/);
+  assert.equal((await db.doc(`jobs/${id('same-admin')}`).get()).data().status,'confirmed');
+  assert.deepEqual(transfersFor(stripe,id('same-admin')),[]);
+});
+
+test('an admin cannot complete a job with the code while no mover is assigned', async () => {
+  const stripe=fakeStripe(), {assignments,jobs}=payoutServices(stripe), jobId='money-nomover-job', uid='money-nomover-crew';
+  const job=db.doc(`jobs/${jobId}`), secret=db.doc(`jobSecrets/${jobId}`);
+  await db.doc(`providers/${uid}`).set({status:'approved',stripeAccountId:`acct_${uid}`,stripeOnboardingComplete:true});
+  await job.set({customerId:'money-customer',providerIds:[],status:'confirmed',paymentStatus:'paid',paymentIntentId:'pi_money_nomover',amountPaid:100});
+  await secret.set({customerId:'money-customer',releaseCode:'123456',failedAttempts:0});
+  const before=[(await job.get()).data(),(await secret.get()).data()];
+  const enter=code=>jobs.completeJobWithCode({jobId,code,uid:'money-admin',isAdmin:true});
+  for (const code of ['123456','654321']) await assert.rejects(()=>enter(code),error=>error.status===409 && /Assign a mover first/.test(error.message));
+  assert.deepEqual([(await job.get()).data(),(await secret.get()).data()],before);
+  assert.equal(stripe.transfersMade.size,0);
+  // After an assignment the same code pays that mover.
+  await assignments.setAssignment({jobId,kind:'provider',assigneeId:uid,actor:{uid:'money-admin',name:'Admin',role:'admin'}});
+  assert.equal((await enter('123456')).payoutStatus,'paid');
+  assert.deepEqual(transfersFor(stripe,jobId),[[8500,`acct_${uid}`]]);
+});
+
+test('an unfinished extra-hours transfer is listed and retried with the same request, and paid once', async () => {
+  const stripe=fakeStripe(), {jobs}=payoutServices(stripe), uid='money-extraretry-crew', create=stripe.transfers.create;
+  const ids=['cart','booknow','button'].map(name=>`money-extraretry-${name}`), [cart,booknow,button]=ids;
+  await db.doc(`providers/${uid}`).set({stripeAccountId:`acct_${uid}`,stripeOnboardingComplete:true});
+  // One has an account fixed at checkout; the other two are paid to the mover's own.
+  for (const id of ids) await db.doc(`jobs/${id}`).set({customerId:'money-customer',providerIds:[uid],status:'confirmed',paymentStatus:'paid',paymentIntentId:`pi_${id}`,amountPaid:135,providerPayoutCents:7650,reviewRefundEligible:true,extraCharges:[extraCharge(id)],...(id===cart?{payoutAccountId:`acct_${uid}`}:{})});
+  const only=id=>ids.includes(id)?jobs.payoutCompletedJob(id):null;
+  const common={'./firebase-admin':{adminDb:()=>db},'./jobs':{payoutCompletedJob:only},'./move-benefits':{refundReviewedMove:async()=>{}},'./notifications':{notifyPaidJob:async()=>{},notifyCompletedJobTexts:async()=>{}},'./move-sms':{deliverMoveText:async()=>{}}};
+  const recover=()=>load('move-recovery',common).runMovePaymentRecovery();
+  const page=load(new URL('../src/app/api/admin/mover-payments/route.ts',import.meta.url),{'@/lib/server/booking-refunds':{},'@/lib/server/firebase-admin':{adminDb:()=>db},'@/lib/server/auth':{...routeAuth,requireRole:async()=>({user:{uid:'money-admin'}})},'@/lib/server/jobs':jobs,'@/lib/server/move-benefits':{},'@/lib/server/move-sms':{moveSmsConfigured:()=>false}});
+  const listed=async()=>(await (await page.GET(new Request('https://example.test'))).json()).payouts.filter(id=>ids.includes(id)).sort();
+
+  // The extra-hours transfer fails: for one job the transfer was made, but the answer got lost.
+  const attempts=[];
+  stripe.transfers.create=async (params,options)=>{
+    if (!options.idempotencyKey.includes('-extra-')) return create(params,options);
+    attempts.push([options.idempotencyKey,params]);
+    if (params.metadata.jobId===cart) await create(params,options);
+    throw new Error('Connection lost');
+  };
+  for (const jobId of ids) await jobs.releaseJobByAdmin({jobId,providerId:uid,uid:'money-admin'});
+  for (const id of ids) {
+    const job=(await db.doc(`jobs/${id}`).get()).data();
+    assert.deepEqual([job.payoutStatus,job.extraPayoutStatus],['paid','needs_manual_payout']);
+  }
+  assert.deepEqual(await listed(),[...ids].sort());
+  await recover();
+  assert.deepEqual(await listed(),[...ids].sort());
+  assert.equal(attempts.length,6);
+  for (const id of ids) { const [first,second]=attempts.filter(([,params])=>params.metadata.jobId===id); assert.deepEqual(second,first); }
+
+  stripe.transfers.create=create;
+  const response=await page.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify({jobId:button,action:'payout'})}));
+  assert.equal(response.status,200);
+  assert.deepEqual(await listed(),[booknow,cart].sort());
+  await Promise.all([recover(),recover()]); await recover();
+  assert.deepEqual(await listed(),[]);
+  for (const id of ids) {
+    assert.deepEqual(transfersFor(stripe,id).sort((a,b)=>b[0]-a[0]),[[7650,`acct_${uid}`],[3825,`acct_${uid}`]]);
+    const job=(await db.doc(`jobs/${id}`).get()).data();
+    assert.equal(job.extraPayoutStatus,'paid'); assert.ok(job.extraCharges[0].transferId);
   }
 });
